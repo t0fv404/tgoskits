@@ -1,14 +1,21 @@
+#[cfg(not(riscv32_flat))]
 mod capacity;
+#[cfg(not(riscv32_flat))]
 pub(crate) use capacity::{CPU_CAPACITY_SCALE, CpuCapacities};
 mod earlycon;
 mod memory;
 mod resource;
 pub(crate) use earlycon::confirms_uart;
-#[cfg(not(target_arch = "riscv64"))]
+#[cfg(not(any(riscv32_flat, target_arch = "riscv64")))]
 pub(crate) use earlycon::stdout_registers as stdout_console;
-pub(crate) use memory::{console_overlaps_ram, console_shares_reserved_page};
 #[allow(unused)]
-pub use memory::{init_memory_map, memories};
+pub use memory::init_memory_map;
+#[cfg(not(riscv32_flat))]
+#[allow(unused)]
+pub use memory::memories;
+pub(crate) use memory::{
+    console_overlaps_ram, console_shares_reserved_page, normalize_fdt_address,
+};
 
 use crate::mem::phys_to_virt;
 
@@ -32,7 +39,7 @@ pub fn fdt_addr_phys() -> Option<usize> {
     Some(fdt_addr)
 }
 
-#[cfg(any(efi, target_arch = "loongarch64", test))]
+#[cfg(any(efi, target_arch = "loongarch64", riscv32_flat, test))]
 pub(crate) fn set_fdt_addr_phys_if_valid(fdt_addr: usize) -> bool {
     if fdt_addr == 0 {
         return false;

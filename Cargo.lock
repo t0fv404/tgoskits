@@ -8043,6 +8043,7 @@ dependencies = [
  "anyhow",
  "arrayvec",
  "ax-cpu",
+ "ax-memory-addr",
  "bit_field",
  "byte-unit",
  "byteorder",

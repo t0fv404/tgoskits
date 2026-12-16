@@ -97,9 +97,9 @@ pub trait KernelOp: MmioOp {
 | 功能 | 行为 |
 | --- | --- |
 | `efi` | 启用 `someboot/efi` 及 `someboot/boot-resources` |
-| `mmu` | 启用 `someboot/mmu` 的分页能力 |
-| `uspace` | 启用用户空间支持，并隐含 `mmu` |
-| `hv` | 启用虚拟化支持，并隐含 `mmu` |
+| `paging` | 转发至 `someboot/paging` |
+| `uspace` | 启用用户空间支持，并隐含 `paging` |
+| `hv` | 启用虚拟化支持，并隐含 `paging` |
 | `tls` | 请求内核 TLS；与 `uspace` 同时启用时由 `uspace` 取得寄存器所有权 |
 | `thead-mae` | 启用 `someboot/thead-mae` 的 T-Head MAE 支持 |
 

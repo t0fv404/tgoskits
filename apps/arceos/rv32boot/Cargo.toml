@@ -6,7 +6,7 @@ publish = false
 
 [dependencies]
 fdt-raw.workspace = true
-someboot.workspace = true
+someboot = { workspace = true, features = ["riscv32"] }
 
 [package.metadata.docs.rs]
 targets = ["riscv32imac-unknown-none-elf"]

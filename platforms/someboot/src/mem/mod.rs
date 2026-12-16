@@ -1,18 +1,26 @@
 use core::ops::Range;
 
+#[cfg(not(riscv32_flat))]
 use byte_unit::{Byte, UnitType};
 pub use kernutil::memory::{MemoryDescriptor, MemoryType, PageTableInfo};
 use num_align::NumAlign;
 use ranges_ext::*;
 
+#[cfg(not(riscv32_flat))]
 pub mod mmu;
 pub(crate) mod ram;
 pub(crate) mod region;
 
+#[cfg(riscv32_flat)]
+pub use ax_memory_addr::{PhysAddr, VirtAddr};
+#[cfg(not(riscv32_flat))]
 pub use mmu::{MemAttributes, PteConfig};
+#[cfg(not(riscv32_flat))]
 pub use page_table_generic::*;
 
-use crate::{ArchTrait, DCacheOp, arch::Arch, boot_cell::BootCell, smp::cpu_area_region};
+use crate::boot_cell::BootCell;
+#[cfg(not(riscv32_flat))]
+use crate::{ArchTrait, DCacheOp, arch::Arch, smp::cpu_area_region};
 
 pub const KB: usize = 1024;
 pub const MB: usize = 1024 * KB;
@@ -74,6 +82,7 @@ impl VirtualAddressSpaceLayout {
     }
 }
 
+#[cfg(not(riscv32_flat))]
 pub(crate) fn configured_user_space(end: usize) -> Range<usize> {
     #[cfg(uspace)]
     {
@@ -124,24 +133,32 @@ pub fn vm_load_offset() -> isize {
 }
 
 /// RAM 物理地址应当转换为的内核虚拟地址
+#[cfg(not(riscv32_flat))]
 pub fn __va(paddr: usize) -> *mut u8 {
     crate::arch::Arch::_va(paddr)
 }
 
 /// IO 物理地址应当转换为的内核虚拟地址
+#[cfg(not(riscv32_flat))]
 pub fn __io(paddr: usize) -> *mut u8 {
     crate::arch::Arch::_io(paddr)
 }
 
 pub fn cpu_area_phys_to_virt(paddr: usize) -> *mut u8 {
+    #[cfg(riscv32_flat)]
+    return phys_to_virt(paddr);
+
+    #[cfg(not(riscv32_flat))]
     crate::arch::Arch::cpu_area_phys_to_virt(paddr)
 }
 
 /// kernel image 物理地址转换为内核虚拟地址
+#[cfg(not(riscv32_flat))]
 pub(crate) fn __kimage_va(paddr: usize) -> *mut u8 {
     (paddr as isize - vm_load_offset()) as usize as *mut u8
 }
 
+#[cfg(not(riscv32_flat))]
 pub(crate) fn __kimage_va_to_pa(vaddr: *const u8) -> usize {
     (vaddr as usize as isize + vm_load_offset()) as usize
 }
@@ -150,49 +167,57 @@ pub fn memory_map() -> &'static [MemoryDescriptor] {
     MEMORY_MAP.as_slice()
 }
 
+#[cfg(not(riscv32_flat))]
 pub fn dcache_range(op: DCacheOp, addr: *const u8, size: usize) {
     Arch::dcache_range(op, addr as _, size);
 }
 
+#[cfg(not(riscv32_flat))]
 pub fn dma_coherent_before_map_uncached(addr: *const u8, size: usize) {
     Arch::dma_coherent_before_map_uncached(addr as _, size);
 }
 
+#[cfg(not(riscv32_flat))]
 pub fn dma_coherent_before_unmap_uncached(addr: *const u8, size: usize) {
     Arch::dma_coherent_before_unmap_uncached(addr as _, size);
 }
 
+#[cfg(not(riscv32_flat))]
 pub fn dma_coherent_after_mapping_update() {
     Arch::dma_coherent_after_mapping_update();
 }
 
 /// 物理RAM实际转换为的内核虚拟地址
 pub fn phys_to_virt(paddr: usize) -> *mut u8 {
-    if mmu::is_kernel_relocated() {
-        if kimage_range().contains(&paddr) {
-            __kimage_va(paddr)
-        } else if cpu_area_region().contains(&paddr) {
-            cpu_area_phys_to_virt(paddr)
-        } else {
-            __va(paddr)
+    #[cfg(not(riscv32_flat))]
+    {
+        if mmu::is_kernel_relocated() {
+            return if kimage_range().contains(&paddr) {
+                __kimage_va(paddr)
+            } else if cpu_area_region().contains(&paddr) {
+                cpu_area_phys_to_virt(paddr)
+            } else {
+                __va(paddr)
+            };
         }
-    } else if cfg!(target_arch = "loongarch64") {
-        __va(paddr)
-    } else {
-        paddr as *mut u8
+        if cfg!(target_arch = "loongarch64") {
+            return __va(paddr);
+        }
     }
+    paddr as *mut u8
 }
 
+#[cfg(not(riscv32_flat))]
 pub fn virt_to_phys(vaddr: *const u8) -> usize {
     crate::arch::Arch::virt_to_phys(vaddr)
 }
 
 pub(crate) fn _fixmap_io(paddr: usize) -> *mut u8 {
+    #[cfg(not(riscv32_flat))]
     if mmu::is_kernel_relocated() || cfg!(target_arch = "loongarch64") {
-        __io(paddr)
-    } else {
-        paddr as *mut u8
+        return __io(paddr);
     }
+    paddr as *mut u8
 }
 
 pub(crate) fn establish_boot_memory_map() {
@@ -278,14 +303,14 @@ pub(crate) fn kimage_range() -> core::ops::Range<usize> {
 
 /// Physical range covered by the boot page-table KImage mapping.
 pub(crate) fn kimage_mapping_range() -> core::ops::Range<usize> {
-    #[cfg(target_arch = "riscv64")]
+    #[cfg(any(riscv32_flat, target_arch = "riscv64"))]
     return kimage_range();
 
-    #[cfg(not(target_arch = "riscv64"))]
+    #[cfg(not(any(riscv32_flat, target_arch = "riscv64")))]
     kimage_mapping_cover(&kimage_range())
 }
 
-#[cfg(any(not(target_arch = "riscv64"), test))]
+#[cfg(any(not(any(riscv32_flat, target_arch = "riscv64")), test))]
 fn kimage_mapping_cover(range: &core::ops::Range<usize>) -> core::ops::Range<usize> {
     let size = range
         .len()
@@ -309,6 +334,7 @@ pub fn page_size() -> usize {
     core::ptr::addr_of!(PAGE_SIZE) as usize
 }
 
+#[cfg(not(riscv32_flat))]
 pub(crate) fn memory_map_setup() {
     // let kernel_range = kimage_range();
     // let desc = MemoryDescriptor::new_with_range(kernel_range, MemoryType::KImage);
@@ -328,6 +354,9 @@ pub(crate) fn print_memory_map() {
     unsafe { MEMORY_MAP.update(|m| m.sort_unstable_by_key(|m| m.physical_start)) };
 
     for desc in memory_map().iter() {
+        #[cfg(riscv32_flat)]
+        let fmt = format_args!("{} bytes", desc.size_in_bytes);
+        #[cfg(not(riscv32_flat))]
         let fmt = Byte::from(desc.size_in_bytes).get_appropriate_unit(UnitType::Binary);
         println!(
             "  {} {:>#016x} - {:>#016x} ({:#.2})",
@@ -459,6 +488,7 @@ pub(crate) fn covers_range(
         && entries.next().is_none()
 }
 
+#[cfg(not(riscv32_flat))]
 pub fn virtual_address_space() -> Result<VirtualAddressSpaceLayout, VirtualAddressSpaceError> {
     Arch::virtual_address_space()
 }

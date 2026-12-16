@@ -1,14 +1,13 @@
 use core::arch::naked_asm;
 
-use super::{BootConsole, trap};
+use super::{console, trap};
+use crate::{
+    entry::{self, PrimaryCpuInitInfo},
+    fdt,
+};
 
-// Rust ABI: the console borrow is only passed within this linked Rust image.
 unsafe extern "Rust" {
-    fn __someboot_riscv32_continue(
-        hart_id: usize,
-        fdt_paddr: usize,
-        console: &mut BootConsole,
-    ) -> !;
+    fn __someboot_riscv32_continue(hart_id: usize, fdt_paddr: usize) -> !;
 }
 
 unsafe extern "C" {
@@ -16,6 +15,7 @@ unsafe extern "C" {
     static __bss_stop: u8;
     static __cpu0_stack: u8;
     static __cpu0_stack_top: u8;
+    static __kernel_code_end: u8;
 }
 
 /// QEMU virt reset target with `-bios none`.
@@ -49,11 +49,23 @@ unsafe extern "C" fn primary_entry(hart_id: usize, fdt_paddr: usize) -> ! {
     // SAFETY: _head establishes the exclusive boot context with a valid stack.
     unsafe { clear_bss() };
     // SAFETY: the single QEMU boot hart owns the fixed UART with IRQs masked.
-    let mut console = unsafe { BootConsole::init() };
-    console.write_bytes(b"RV32: someboot primary entry\r\n");
-    // SAFETY: the final image provides the continuation and the console stays
-    // exclusively borrowed on this stack for the rest of the boot stage.
-    unsafe { __someboot_riscv32_continue(hart_id, fdt_paddr, &mut console) }
+    if let Err(reason) = unsafe { console::init() } {
+        crate::console::report_initialization_failure(reason);
+        trap::park();
+    }
+    println!("RV32: someboot primary entry");
+    if !fdt::set_fdt_addr_phys_if_valid(fdt_paddr) {
+        entry::abort_boot(format_args!("invalid QEMU DTB"));
+    }
+    let kernel_start = _head as *const () as usize;
+    entry::primary_init_early(PrimaryCpuInitInfo {
+        kernel_start: kernel_start.into(),
+        kernel_end: (&raw const __kernel_code_end as usize).into(),
+        kernel_start_link: crate::consts::VM_LOAD_ADDRESS.into(),
+    });
+    // SAFETY: early init published the boot map and DTB copy. The original
+    // address is passed only for comparison and must not be dereferenced.
+    unsafe { __someboot_riscv32_continue(hart_id, fdt_paddr) }
 }
 
 /// # Safety

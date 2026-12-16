@@ -1,5 +1,6 @@
 use core::{fmt, fmt::Write, ops::Range, ptr::NonNull};
 
+#[cfg(not(riscv32_flat))]
 use byte_unit::{Byte, UnitType};
 use kernutil::memory::{MemoryDescriptor, MemoryType};
 #[cfg(target_arch = "x86_64")]
@@ -13,14 +14,20 @@ use some_serial::{
 use crate::{
     boot_cell::{BootCell, BootLocalWord},
     cmdline::{EarlyconConfig, EarlyconIo},
-    mem::{_fixmap_io, mmu::PagingError, page_size},
+    mem::{_fixmap_io, page_size},
 };
 
 mod error;
 
+use error::BootConsoleFailure;
 pub(crate) use error::EarlyUartInitError;
-use error::{BootConsoleFailure, EarlyUartRebindError, UartMappingFailure};
+#[cfg(not(riscv32_flat))]
+use {
+    error::{EarlyUartRebindError, UartMappingFailure},
+    page_table_generic::PagingError,
+};
 
+#[cfg(not(riscv32_flat))]
 type ArchConsole = <crate::arch::Arch as crate::ArchTrait>::Console;
 
 pub trait ArchConsoleOps {
@@ -119,6 +126,7 @@ macro_rules! pr_range {
     };
 }
 
+#[cfg(not(riscv32_flat))]
 pub fn print_mapping(name: &str, virt: usize, phys: usize, size: usize) {
     let fmt = Byte::from(size).get_appropriate_unit(UnitType::Binary);
     println!(
@@ -177,6 +185,7 @@ type RuntimePrint = fn(fmt::Arguments<'_>);
 enum BootConsoleState {
     BootExclusive,
     InUse,
+    #[cfg(not(riscv32_flat))]
     Relocating,
     Ready,
     Transferred,
@@ -189,6 +198,7 @@ struct BootConsoleSlot {
     runtime_print: BootCell<Option<RuntimePrint>>,
 }
 
+#[cfg(not(riscv32_flat))]
 #[derive(Debug, PartialEq, Eq)]
 struct ReboundUart {
     phys: usize,
@@ -196,6 +206,7 @@ struct ReboundUart {
     len: usize,
 }
 
+#[cfg(not(riscv32_flat))]
 enum ConsoleRelocationOutcome {
     Unchanged,
     Rebound(ReboundUart),
@@ -234,20 +245,23 @@ impl BootConsoleSlot {
         } else {
             return None;
         };
+        #[cfg(not(riscv32_flat))]
         let restore_irqs = mask_boot_console_irqs();
         // SAFETY: only the BSP can acquire the console. A reentrant diagnostic
         // finishes before this store or sees InUse and skips console access.
         unsafe { self.state.store(BootConsoleState::InUse as usize) };
         Some(BootConsoleAccess {
             state: &self.state,
+            #[cfg(not(riscv32_flat))]
             restore_irqs,
             release_state: previous,
         })
     }
 
     fn with_console<R>(&self, operation: impl FnOnce(&mut BootConsole) -> R) -> Option<R> {
-        let access = self.acquire()?;
-        if access.restore_irqs && self.console.is_firmware() {
+        let _access = self.acquire()?;
+        #[cfg(not(riscv32_flat))]
+        if _access.restore_irqs && self.console.is_firmware() {
             // Preserve the firmware calling context for EFI and SBI output.
             // Reentrant diagnostics only inspect the busy flag and return.
             ax_cpu::interrupt::enable_irqs();
@@ -281,6 +295,7 @@ impl BootConsoleSlot {
     /// # Safety
     /// Only the boot CPU may call this, with interrupts masked and no
     /// console borrow live, while the old register window is still valid.
+    #[cfg(not(riscv32_flat))]
     unsafe fn start_relocation(&self, mapping: Result<(), PagingError>) {
         assert!(self.state_is(BootConsoleState::BootExclusive));
         if let Err(error) = mapping {
@@ -301,6 +316,7 @@ impl BootConsoleSlot {
     /// # Safety
     /// The BSP owns the console and its final register window. The
     /// translation must name the same UART when it returns a usable window.
+    #[cfg(not(riscv32_flat))]
     unsafe fn complete_relocation(
         &self,
         translate: impl FnOnce(usize) -> *mut u8,
@@ -348,23 +364,27 @@ impl BootConsoleSlot {
 
 struct BootConsoleAccess<'a> {
     state: &'a BootLocalWord,
+    #[cfg(not(riscv32_flat))]
     restore_irqs: bool,
     release_state: BootConsoleState,
 }
 
 impl Drop for BootConsoleAccess<'_> {
     fn drop(&mut self) {
+        #[cfg(not(riscv32_flat))]
         if self.restore_irqs {
             ax_cpu::interrupt::disable_irqs();
         }
         // SAFETY: only the BSP can acquire and release boot-console access.
         unsafe { self.state.store(self.release_state as usize) };
+        #[cfg(not(riscv32_flat))]
         if self.restore_irqs {
             ax_cpu::interrupt::enable_irqs();
         }
     }
 }
 
+#[cfg(not(riscv32_flat))]
 fn mask_boot_console_irqs() -> bool {
     #[cfg(not(test))]
     {
@@ -422,6 +442,7 @@ pub fn deferred_boot_console_failure() -> Option<impl fmt::Display> {
 /// # Safety
 /// The boot CPU calls this once with local IRQs masked after all boot UART
 /// accesses, immediately before replacing mappings or resetting relocations.
+#[cfg(not(riscv32_flat))]
 pub(crate) unsafe fn begin_relocation(mapping: Result<(), PagingError>) {
     // SAFETY: the caller owns the console with interrupts masked.
     unsafe { BOOT_CONSOLE.start_relocation(mapping) };
@@ -432,6 +453,7 @@ pub(crate) unsafe fn begin_relocation(mapping: Result<(), PagingError>) {
 /// # Safety
 /// The boot CPU must have installed the final boot mappings, completed
 /// relocation and any required barriers, and still have local IRQs masked.
+#[cfg(not(riscv32_flat))]
 pub(crate) unsafe fn finish_relocation() {
     // SAFETY: the caller owns the final mappings and the boot console.
     match unsafe { BOOT_CONSOLE.complete_relocation(_fixmap_io) } {
@@ -468,8 +490,8 @@ pub(crate) fn set_sbi_output() {
 /// Boot-console output is suppressed while the owner and callback are installed.
 ///
 /// # Safety
-/// Call once on the BSP before starting any secondary CPU, with IRQs masked
-/// and all earlier console calls finished.
+/// Call once on the BSP after the console has reached `Ready`, before starting
+/// any secondary CPU, with IRQs masked and all earlier console calls finished.
 /// `receive` must install the console before returning. The callback remains
 /// callable through shutdown and must provide its own synchronization.
 #[doc(hidden)]
@@ -561,6 +583,7 @@ impl EarlySerial {
     /// # Safety
     /// The address must map the same physical UART and only this driver may
     /// access either window. This runs before any endpoints are transferred.
+    #[cfg(not(riscv32_flat))]
     unsafe fn rebind_mmio(
         &mut self,
         base: NonNull<u8>,
@@ -643,6 +666,7 @@ pub(crate) enum ConsoleSpec {
     },
 }
 
+#[cfg(not(riscv32_flat))]
 enum SerialResource {
     Mmio {
         paddr: usize,
@@ -665,15 +689,18 @@ enum EarlyConsole {
     #[cfg(target_arch = "riscv64")]
     Sbi,
     Serial {
+        #[cfg(not(riscv32_flat))]
         resource: SerialResource,
         driver: EarlySerial,
     },
 }
 
+#[cfg(not(riscv32_flat))]
 /// Firmware console operations that remain available after boot.
 #[doc(hidden)]
 pub struct FirmwareConsole(());
 
+#[cfg(not(riscv32_flat))]
 impl FirmwareConsole {
     /// Sends bytes using the firmware console's calling context.
     pub fn write_bytes(&self, bytes: &[u8]) -> usize {
@@ -695,6 +722,7 @@ impl BootConsole {
         output: EarlyConsole::Sbi,
     };
 
+    #[cfg(not(riscv32_flat))]
     const fn fallback() -> Self {
         #[cfg(target_arch = "riscv64")]
         return Self::SBI;
@@ -702,6 +730,7 @@ impl BootConsole {
         Self::NONE
     }
 
+    #[cfg(not(riscv32_flat))]
     fn is_firmware(&self) -> bool {
         match self.output {
             #[cfg(efi)]
@@ -713,6 +742,7 @@ impl BootConsole {
     }
 
     /// Separates a shared firmware console from the exclusive register state.
+    #[cfg(not(riscv32_flat))]
     pub fn take_firmware_console(&mut self) -> Option<FirmwareConsole> {
         #[cfg(target_arch = "riscv64")]
         if matches!(self.output, EarlyConsole::Sbi) {
@@ -768,6 +798,7 @@ impl BootConsole {
     }
 
     /// Enables or disables interrupts for boot console input.
+    #[cfg(not(riscv32_flat))]
     pub fn set_input_irq_enabled(&mut self, enabled: bool) {
         if self.irq_num().is_some() {
             ArchConsole::set_input_irq_enabled(enabled);
@@ -775,6 +806,7 @@ impl BootConsole {
     }
 
     /// Services the selected boot console interrupt.
+    #[cfg(not(riscv32_flat))]
     pub fn handle_irq(&mut self) -> u32 {
         if self.irq_num().is_some() {
             ArchConsole::handle_irq()
@@ -810,6 +842,7 @@ impl BootConsole {
             }
         };
         self.output = EarlyConsole::Serial {
+            #[cfg(not(riscv32_flat))]
             resource: SerialResource::Mmio {
                 paddr: spec.paddr,
                 len,
@@ -821,6 +854,7 @@ impl BootConsole {
 
     /// # Safety
     /// The new active mapping must cover the previously selected UART window.
+    #[cfg(not(riscv32_flat))]
     unsafe fn rebind_mmio(
         &mut self,
         translated: impl FnOnce(usize) -> *mut u8,
@@ -843,6 +877,7 @@ impl BootConsole {
         Ok(None)
     }
 
+    #[cfg(not(riscv32_flat))]
     fn mmio_address(&self) -> Option<usize> {
         match self.output {
             EarlyConsole::Serial {
@@ -958,7 +993,7 @@ fn parse_cmdline_console(config: EarlyconConfig) -> Result<ConsoleSpec, EarlyUar
         }
         _ => return Err(EarlyUartInitError::UnsupportedUartOrIoMode),
     };
-    let paddr = <crate::arch::Arch as crate::ArchTrait>::canonicalize_paddr(address);
+    let paddr = crate::fdt::normalize_fdt_address(address);
     kind.validate_window(paddr, kind.register_len())?;
     Ok(ConsoleSpec::Mmio(MmioUart {
         paddr,

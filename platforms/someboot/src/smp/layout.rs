@@ -22,6 +22,7 @@ struct LayoutRequirements {
 #[derive(Clone, Copy, Debug)]
 struct LayoutInfo {
     meta_offset: usize,
+    #[cfg(any(not(riscv32_flat), test))]
     stack_offset: usize,
     area_stride: usize,
     allocation_layout: Layout,
@@ -65,6 +66,7 @@ fn calculate_layout(
 
     Ok(LayoutInfo {
         meta_offset,
+        #[cfg(any(not(riscv32_flat), test))]
         stack_offset,
         area_stride,
         allocation_layout,
@@ -120,6 +122,7 @@ pub(crate) fn cpu_area_phys(cpu_index: usize) -> Option<usize> {
     cpu_area_start(cpu_index)
 }
 
+#[cfg(not(riscv32_flat))]
 pub(crate) fn cpu_stack_top(cpu_index: usize) -> Option<usize> {
     let layout = layout_info(allocated_cpu_count()).ok()?;
     cpu_area_start(cpu_index)?

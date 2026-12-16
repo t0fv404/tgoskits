@@ -1,11 +1,11 @@
 use some_serial::ns16550;
 
 use super::resource::{Bus, find_enabled_node, translate_resource};
-#[cfg(any(not(target_arch = "riscv64"), test))]
+#[cfg(any(not(any(riscv32_flat, target_arch = "riscv64")), test))]
 use crate::console::EarlyUartInitError;
 use crate::console::{MmioUart, UartKind};
 
-#[cfg(any(not(target_arch = "riscv64"), test))]
+#[cfg(any(not(any(riscv32_flat, target_arch = "riscv64")), test))]
 pub(crate) fn stdout_registers(
     fdt: &fdt_raw::Fdt<'_>,
 ) -> Option<Result<MmioUart, EarlyUartInitError>> {
@@ -21,7 +21,7 @@ pub(crate) fn stdout_registers(
     )
 }
 
-#[cfg(any(not(target_arch = "riscv64"), test))]
+#[cfg(any(not(any(riscv32_flat, target_arch = "riscv64")), test))]
 fn resolve_stdout_uart(fdt: &fdt_raw::Fdt<'_>, stdout: &str) -> Option<MmioUart> {
     let stdout = if stdout.starts_with('/') {
         stdout
@@ -88,8 +88,7 @@ pub(crate) fn confirms_uart(fdt: &fdt_raw::Fdt<'_>, candidate: MmioUart) -> bool
             reg.size,
             candidate.kind.register_len(),
         )?;
-        let translated =
-            <crate::arch::Arch as crate::ArchTrait>::canonicalize_paddr(register_start);
+        let translated = crate::fdt::normalize_fdt_address(register_start);
         (uart.paddr == translated && translated == candidate.paddr && uart.kind == candidate.kind)
             .then_some(())
     })
@@ -106,8 +105,7 @@ fn translated_uart(node: &fdt_raw::Node<'_>, buses: &[Bus<'_>]) -> Option<MmioUa
     let length = kind.register_len();
     let address = register_range(node, usize::try_from(reg.address).ok()?, reg.size, length)?;
     let base = translate_resource(buses, address as u64, length)?;
-    let paddr =
-        <crate::arch::Arch as crate::ArchTrait>::canonicalize_paddr(usize::try_from(base).ok()?);
+    let paddr = crate::fdt::normalize_fdt_address(usize::try_from(base).ok()?);
     kind.validate_window(paddr, length).ok()?;
     let clock = node
         .find_property("clock-frequency")
@@ -162,7 +160,7 @@ fn ns16550_register_layout(
     variant.mmio_layout(read_property("reg-shift")?, width).ok()
 }
 
-#[cfg(any(not(target_arch = "riscv64"), test))]
+#[cfg(any(not(any(riscv32_flat, target_arch = "riscv64")), test))]
 fn split_stdout_options(path: &str) -> &str {
     path.split_once(':').map_or(path, |(path, _)| path)
 }

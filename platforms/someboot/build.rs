@@ -18,6 +18,7 @@ fn main() {
     println!("cargo::rustc-check-cfg=cfg(page_size_16k)");
     println!("cargo::rustc-check-cfg=cfg(uspace)");
     println!("cargo::rustc-check-cfg=cfg(hv)");
+    println!("cargo::rustc-check-cfg=cfg(riscv32_flat)");
 
     // Native UEFI applications consume library capabilities only. Target mode,
     // unlike additive Cargo features, cannot enable a second kernel entry.
@@ -158,6 +159,20 @@ impl Build {
     }
 
     fn prepare_riscv32(&mut self) {
+        assert_eq!(
+            std::env::var("CARGO_CFG_TARGET_OS").as_deref(),
+            Ok("none"),
+            "the RV32 boot backend requires a bare-metal target"
+        );
+        assert!(
+            std::env::var_os("CARGO_FEATURE_RISCV32").is_some(),
+            "RV32 boot requires the someboot/riscv32 feature"
+        );
+        assert!(
+            std::env::var_os("CARGO_FEATURE_PAGING").is_none(),
+            "the RV32 paged boot backend is not implemented yet"
+        );
+        println!("cargo::rustc-cfg=riscv32_flat");
         self.kernel_paddr = 0x8000_0000;
         self.kernel_vaddr = self.kernel_paddr;
         self.write_linker_script(LinkerArch::Riscv32);

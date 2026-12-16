@@ -1,13 +1,14 @@
-use core::{alloc::Layout, mem::size_of};
+use core::alloc::Layout;
+#[cfg(not(riscv32_flat))]
+use core::mem::size_of;
 
 use kernutil::memory::MemoryType;
 
+#[cfg(not(riscv32_flat))]
+use crate::{ArchTrait, DCacheOp, arch::Arch, kernel_page_table_paddr, mem::dcache_range};
 use crate::{
-    ArchTrait, DCacheOp,
-    arch::Arch,
     boot_cell::BootCell,
-    kernel_page_table_paddr,
-    mem::{cpu_area_phys_to_virt, dcache_range, page_size, phys_to_virt},
+    mem::{cpu_area_phys_to_virt, page_size, phys_to_virt},
 };
 
 mod cpu_iter;
@@ -105,6 +106,7 @@ pub fn reserved_percpu_layout() -> Option<PerCpuDataLayout> {
 /// Only the boot CPU may call this, once, after constructing the typed CPU-local
 /// data in the reserved areas. No secondary CPU or local IRQ handler may access
 /// boot metadata until after this function returns.
+#[cfg(not(riscv32_flat))]
 pub(crate) unsafe fn publish_percpu_layout() {
     let cpu_count = allocated_cpu_count();
     assert_eq!(runtime_cpu_count(), 0, "CPU areas already published");
@@ -130,6 +132,7 @@ pub(crate) unsafe fn publish_percpu_layout() {
 /// CPU-local Rust value. This late phase may update only the separate boot
 /// metadata records; touching the complete allocation would also invalidate
 /// live CPU data and primary/secondary stacks.
+#[cfg(not(riscv32_flat))]
 pub(crate) fn finalize_secondary_boot_metadata() {
     let boot_table = crate::mem::mmu::boot_table_addr();
     let primary_table = kernel_page_table_paddr();
@@ -308,6 +311,7 @@ fn percpu_layout_for_count(count: usize) -> Option<PerCpuDataLayout> {
 ///
 /// Primary MMU transitions use this pure reserved-layout calculation before
 /// [`publish_percpu_layout`] constructs and publishes [`PerCpuMeta`].
+#[cfg(not(riscv32_flat))]
 pub(crate) fn primary_stack_top_virtual() -> Option<usize> {
     // Firmware CPU enumeration always places the boot CPU first.
     layout::cpu_stack_top(0).map(|stack_top| cpu_area_phys_to_virt(stack_top) as usize)
@@ -320,7 +324,16 @@ pub(crate) fn primary_stack_top_virtual() -> Option<usize> {
 /// (`tp` is the boot/current header and `sscratch=0`) or UnikernelTls
 /// (`sscratch` is the CPU-area prefix and `tp` is TLS).
 pub fn early_current_hart_id() -> usize {
-    Arch::cpu_current_hartid()
+    #[cfg(not(riscv32_flat))]
+    return Arch::cpu_current_hartid();
+
+    #[cfg(riscv32_flat)]
+    {
+        let hart_id: usize;
+        // SAFETY: the boot image stays in M-mode; mhartid is a read-only CSR.
+        unsafe { core::arch::asm!("csrr {}, mhartid", out(reg) hart_id, options(nomem, nostack)) };
+        hart_id
+    }
 }
 
 pub fn early_current_cpu_idx() -> usize {
@@ -419,14 +432,17 @@ impl Iterator for CpuMetaIter {
     }
 }
 
+#[cfg(not(riscv32_flat))]
 fn cpu_meta_list_mut() -> impl Iterator<Item = &'static mut PerCpuMeta> {
     CpuMetaIterMutable { next: 0 }
 }
 
+#[cfg(not(riscv32_flat))]
 struct CpuMetaIterMutable {
     next: usize,
 }
 
+#[cfg(not(riscv32_flat))]
 impl Iterator for CpuMetaIterMutable {
     type Item = &'static mut PerCpuMeta;
 
@@ -478,6 +494,7 @@ fn set_cpu_area_region(start: usize, size: usize, cpu_count: usize) {
     }
 }
 
+#[cfg(not(riscv32_flat))]
 fn initialize_runtime_metadata() {
     let entry_phys =
         crate::mem::virt_to_phys(crate::entry::secondary_entry as *const () as *const u8);

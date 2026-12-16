@@ -107,7 +107,7 @@ task stack canary 用来发现任务栈溢出或栈底被破坏。
 
 启用 `stack canary` 后，任务栈底会写入固定 magic 值。每次任务切换时，调度器检查上一个任务的 canary 是否仍完整；如果 magic 被覆盖，说明栈可能已经越界或被破坏，系统会 panic 并打印任务名、栈范围和期望 magic。
 
-`ax-task` 的基础多任务实现会启用 `stack canary`。启用运行时 `paging` 能力后，`axruntime::thread::resources::allocate_runtime_stack()` 会为动态任务栈保留一页未映射的 guard page，并在栈向下越界触达该页时触发 page fault 诊断。`paging` 是运行时 MMU 能力；平台启动层的 `somehal/mmu` 只负责底层启动实现，不是 axbuild 的公共能力名称。
+`ax-task` 的基础多任务实现会启用 `stack canary`。启用运行时 `paging` 能力后，`axruntime::thread::resources::allocate_runtime_stack()` 会为动态任务栈保留一页未映射的 guard page，并在栈向下越界触达该页时触发 page fault 诊断。`ax-runtime/paging` 启用运行时分页；`ax-hal` 经 `axplat-dyn` 和 `somehal` 把同名 feature 转发给 `someboot`。已有平台的启动页表初始化仍遵循各自的启动契约。
 
 `stack-guard-page` 和 `stack-protector` 已从 `ax-runtime`、`ax-std`、`ax-libc`、`starry-kernel`、Starry 与 AxVisor 的 feature 图中删除。ArceOS、Starry 和 AxVisor 的软件包清单声明或转发 `paging`；axbuild 根据最终 Cargo 特性图生成编译器栈保护标志，不改写调用方的 feature 列表。旧名称会在 axbuild 配置校验阶段报迁移错误。
 

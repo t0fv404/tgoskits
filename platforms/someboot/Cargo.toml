@@ -25,6 +25,7 @@ target = "riscv64gc-unknown-none-elf"
 [[package.metadata.clippy.configurations]]
 name = "riscv32-machine-entry"
 target = "riscv32imac-unknown-none-elf"
+features = ["riscv32"]
 
 [[package.metadata.clippy.configurations]]
 name = "loongarch64-efi"
@@ -40,13 +41,15 @@ features = ["efi-handoff"]
 efi = []
 boot-resources = []
 efi-handoff = ["efi", "boot-resources"]
-hv = []
-mmu = []
+hv = ["paging"]
+paging = []
+# Enable the RV32 boot backend when built for a bare-metal RV32 target.
+riscv32 = []
 thead-mae = ["ax-cpu/riscv-thead-mae"]
 tls = []
 # Enable userspace support without kernel TLS, including when `tls` is enabled.
 # User-space TLS remains available through the userspace context APIs.
-uspace = ["mmu"]
+uspace = ["paging"]
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = [
@@ -95,6 +98,12 @@ uefi-raw.workspace = true
 x86 = "0.52"
 
 [target.'cfg(all(target_arch = "riscv32", target_os = "none"))'.dependencies]
+ax-memory-addr.workspace = true
+fdt-raw.workspace = true
+heapless = "0.9"
+kernutil.workspace = true
+num-align = "0.1"
+ranges-ext.workspace = true
 some-serial.workspace = true
 
 [target.'cfg(all(target_arch = "riscv64", not(target_os = "uefi")))'.dependencies]

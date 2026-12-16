@@ -1,3 +1,4 @@
+#[cfg(not(riscv32_flat))]
 use page_table_generic::PagingError;
 
 /// Diagnostics may be captured in the boot mapping and read after it is gone.
@@ -6,8 +7,10 @@ use page_table_generic::PagingError;
 pub(super) enum BootConsoleFailure {
     #[error("EARLY_UART_INIT_FAILED reason={0}")]
     Initialize(EarlyUartInitError),
+    #[cfg(not(riscv32_flat))]
     #[error("{0}")]
     Mapping(UartMappingFailure<EarlyUartMappingError>),
+    #[cfg(not(riscv32_flat))]
     #[error("EARLY_UART_RELOCATION_FAILED phase=rebind phys={phys:#x} reason={reason}")]
     Rebind {
         phys: usize,
@@ -15,6 +18,7 @@ pub(super) enum BootConsoleFailure {
     },
 }
 
+#[cfg(not(riscv32_flat))]
 #[derive(Debug, thiserror::Error)]
 #[error("EARLY_UART_RELOCATION_FAILED phase=mapping phys={phys:#x} reason={error}")]
 pub(super) struct UartMappingFailure<E> {
@@ -22,6 +26,7 @@ pub(super) struct UartMappingFailure<E> {
     pub(super) error: E,
 }
 
+#[cfg(not(riscv32_flat))]
 impl From<UartMappingFailure<PagingError>> for BootConsoleFailure {
     fn from(failure: UartMappingFailure<PagingError>) -> Self {
         Self::Mapping(UartMappingFailure {
@@ -46,34 +51,34 @@ pub(crate) enum EarlyUartInitError {
     Ns16550IoMode,
     #[error("Invalid ns16550 MMIO register layout")]
     InvalidNs16550Layout,
-    #[cfg(any(not(target_arch = "riscv64"), test))]
+    #[cfg(any(not(any(riscv32_flat, target_arch = "riscv64")), test))]
     #[error("DTB stdout path does not resolve to a supported UART window")]
     InvalidDtbStdout,
-    #[cfg(not(target_arch = "riscv64"))]
+    #[cfg(not(any(riscv32_flat, target_arch = "riscv64")))]
     #[error("invalid ACPI SPCR table length or address")]
     InvalidSpcrTable,
-    #[cfg(not(target_arch = "riscv64"))]
+    #[cfg(not(any(riscv32_flat, target_arch = "riscv64")))]
     #[error("truncated ACPI SPCR address")]
     TruncatedSpcrAddress,
-    #[cfg(not(target_arch = "riscv64"))]
+    #[cfg(not(any(riscv32_flat, target_arch = "riscv64")))]
     #[error("invalid ACPI SPCR register address")]
     InvalidSpcrRegister,
-    #[cfg(not(target_arch = "riscv64"))]
+    #[cfg(not(any(riscv32_flat, target_arch = "riscv64")))]
     #[error("truncated ACPI SPCR clock")]
     TruncatedSpcrClock,
-    #[cfg(not(target_arch = "riscv64"))]
+    #[cfg(not(any(riscv32_flat, target_arch = "riscv64")))]
     #[error("unsupported ACPI SPCR MMIO access size")]
     UnsupportedSpcrAccessSize,
-    #[cfg(not(target_arch = "riscv64"))]
+    #[cfg(not(any(riscv32_flat, target_arch = "riscv64")))]
     #[error("invalid ACPI SPCR UART layout")]
     InvalidSpcrUartLayout,
     #[cfg(target_arch = "x86_64")]
     #[error("invalid ACPI SPCR I/O port range")]
     InvalidSpcrIoPort,
-    #[cfg(not(target_arch = "riscv64"))]
+    #[cfg(not(any(riscv32_flat, target_arch = "riscv64")))]
     #[error("unsupported ACPI SPCR UART or register access")]
     UnsupportedSpcrUart,
-    #[cfg(not(target_arch = "riscv64"))]
+    #[cfg(not(any(riscv32_flat, target_arch = "riscv64")))]
     #[error("invalid ACPI SPCR MMIO address")]
     InvalidSpcrMmioAddress,
     #[error("invalid boot MMIO page range")]
@@ -85,6 +90,7 @@ pub(crate) enum EarlyUartInitError {
     ApTrampolineConflict,
     #[error("UART shares pages with boot data")]
     BootDataConflict,
+    #[cfg(not(riscv32_flat))]
     #[error("UART pages cannot be separated from ACPI tables")]
     AcpiTableConflict,
     #[cfg(efi)]
@@ -106,6 +112,7 @@ pub(crate) enum EarlyUartInitError {
     ConsoleUnavailable,
 }
 
+#[cfg(not(riscv32_flat))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub(super) enum EarlyUartRebindError {
     #[error("invalid final UART address")]
@@ -116,6 +123,7 @@ pub(super) enum EarlyUartRebindError {
     Pl011Window,
 }
 
+#[cfg(not(riscv32_flat))]
 #[derive(Debug, thiserror::Error)]
 pub(super) enum EarlyUartMappingError {
     #[error("Memory allocation failed")]
@@ -149,6 +157,7 @@ pub(super) enum EarlyUartMappingError {
     UnconfirmedHugeSplitRetirement,
 }
 
+#[cfg(not(riscv32_flat))]
 impl From<PagingError> for EarlyUartMappingError {
     fn from(error: PagingError) -> Self {
         match error {

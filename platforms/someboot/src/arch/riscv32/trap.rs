@@ -1,7 +1,14 @@
-use core::arch::global_asm;
+use core::arch::{asm, global_asm};
 
 unsafe extern "C" {
     pub(super) fn __someboot_riscv32_early_trap();
+}
+
+pub(crate) fn park() -> ! {
+    loop {
+        // SAFETY: this is a terminal M-mode path with interrupts masked.
+        unsafe { asm!("wfi", options(nomem, nostack)) };
+    }
 }
 
 // 调试用

@@ -309,7 +309,7 @@ page-table-generic = { version = "0.9", path = "memory/page-table-generic" }
 someboot = { version = "0.7.2", path = "platforms/someboot" }
 some-serial = { version = "0.7", path = "drivers/serial/some-serial" }
 kernutil = { path = "components/kernutil", version = "0.3" }
-ranges-ext = { version = "0.6", path = "memory/ranges-ext" }
+ranges-ext = { version = "0.6", path = "memory/ranges-ext", default-features = false }
 somehal-macros = { path = "platforms/somehal-macros", version = "0.1" }
 somehal = { version = "0.11.3", path = "platforms/somehal" }
 

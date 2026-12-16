@@ -3,7 +3,7 @@
 #![cfg_attr(axtest_coverage, feature(coverage_attribute))]
 #![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
-#[cfg(any(test, not(target_arch = "riscv32")))]
+#[cfg(any(test, not(riscv32_flat)))]
 #[allow(unused_imports)]
 #[macro_use]
 extern crate alloc;
@@ -14,15 +14,33 @@ extern crate core;
 pub mod boot_resources;
 pub mod handoff;
 
-#[cfg(all(target_os = "none", target_arch = "riscv32"))]
+cfg_select! {
+    not(target_os = "uefi") => {
+        #[macro_use]
+        pub mod console;
+        mod boot_payload;
+        mod cmdline;
+        mod entropy;
+        mod entry;
+        pub(crate) mod fdt;
+        pub mod mem;
+        pub mod smp;
+        mod boot_cell;
+        pub(crate) mod consts;
+        pub use boot_payload::{Initramfs, InitramfsPages, InitramfsRange, take_boot_initramfs};
+        pub use cmdline::cmdline;
+        pub use entropy::boot_entropy;
+        pub use fdt::{fdt_addr, fdt_addr_phys, platform_name};
+    }
+    _ => {}
+}
+
+#[cfg(riscv32_flat)]
 #[path = "arch/riscv32/mod.rs"]
 pub mod riscv32;
 
 cfg_select! {
-    all(not(target_os = "uefi"), not(target_arch = "riscv32")) => {
-        #[macro_use]
-        pub mod console;
-
+    all(not(target_os = "uefi"), not(riscv32_flat)) => {
         #[cfg(target_arch = "loongarch64")]
         #[path = "arch/loongarch64/mod.rs"]
         pub mod arch;
@@ -40,30 +58,17 @@ cfg_select! {
         pub mod arch;
 
         mod acpi;
-        mod boot_cell;
-        mod boot_payload;
-        mod cmdline;
-        pub(crate) mod consts;
         #[cfg(efi)]
         mod efi_stub;
         mod elf;
-        mod entropy;
-        mod entry;
         mod err;
-        pub(crate) mod fdt;
         pub mod irq;
-        pub mod mem;
         pub mod power;
 
-        pub mod smp;
         pub mod timer;
 
         pub use acpi::rsdp_addr_phys;
-        pub use boot_payload::{Initramfs, InitramfsPages, InitramfsRange, take_boot_initramfs};
-        pub use cmdline::cmdline;
-        pub use entropy::boot_entropy;
         pub use entry::initialize_primary_runtime;
-        pub use fdt::{fdt_addr, fdt_addr_phys, platform_name};
 
         /// Firmware system table retained for use with the final kernel mapping.
         #[doc(hidden)]

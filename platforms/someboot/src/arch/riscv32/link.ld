@@ -9,10 +9,8 @@ SECTIONS {
     .head.text : { KEEP(*(.head.text)) }
 ${ld_text}
 ${ld_rodata}
-    .data : ALIGN(16) {
-        PROVIDE(__global_pointer$ = . + 0x800);
-        *(.data .data.* .init.data .sdata.*)
-    }
+${ld_data}
+    PROVIDE(__global_pointer$ = ADDR(.data) + 0x800);
 ${ld_bss}
 ${ld_discard_dynamic}
 }

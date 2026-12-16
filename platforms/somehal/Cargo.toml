@@ -24,14 +24,14 @@ target = "loongarch64-unknown-none-softfloat"
 [features]
 efi = ["someboot/efi", "someboot/boot-resources"]
 efi-handoff = ["efi", "someboot/efi-handoff"]
-hv = ["mmu", "someboot/hv"]
-mmu = ["someboot/mmu"]
+hv = ["paging", "someboot/hv"]
+paging = ["someboot/paging"]
 thead-mae = ["someboot/thead-mae"]
 # Request kernel TLS; `uspace` takes precedence and disables kernel TLS.
 tls = ["someboot/tls"]
 # Enable userspace support without kernel TLS, including when `tls` is enabled.
 # User-space TLS remains available through the userspace context APIs.
-uspace = ["mmu", "someboot/uspace"]
+uspace = ["paging", "someboot/uspace"]
 
 [dependencies]
 ax-cpu.workspace = true

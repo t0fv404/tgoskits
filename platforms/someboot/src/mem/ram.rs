@@ -2,6 +2,7 @@ use core::{alloc::Layout, ops::Range};
 
 use kernutil::memory::{MemoryDescriptor, MemoryType};
 use num_align::NumAlign;
+#[cfg(not(riscv32_flat))]
 use page_table_generic::FrameAllocator;
 
 use crate::mem::{add_memory_descriptor, page_size};
@@ -85,9 +86,11 @@ pub fn used_range() -> Range<usize> {
     }
 }
 
+#[cfg(not(riscv32_flat))]
 #[derive(Clone, Copy)]
 pub(crate) struct Ram;
 
+#[cfg(not(riscv32_flat))]
 impl FrameAllocator for Ram {
     fn alloc_frame(&self) -> Option<page_table_generic::PhysAddr> {
         unsafe {

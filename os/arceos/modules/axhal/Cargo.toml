@@ -23,6 +23,7 @@ efi-handoff = ["axplat-dyn/efi-handoff"]
 paging = [
     "dep:ax-alloc",
     "dep:page-table-generic",
+    "axplat-dyn/paging",
 ]
 # Request kernel TLS; `uspace` takes precedence and disables kernel TLS.
 tls = ["ax-cpu/tls", "cpu-local/tls", "axplat-dyn/tls"]

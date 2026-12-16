@@ -1,11 +1,11 @@
 use core::ops::Range;
 
+#[cfg(not(riscv32_flat))]
 use heapless::Vec;
 
 use crate::{
     boot_payload::InitramfsRange,
     consts::PAGE_SIZE,
-    fdt::fdt_base,
     mem::{MemoryDescriptor, MemoryType, add_memory_descriptor},
 };
 
@@ -185,9 +185,10 @@ fn archive_reservation_was_free(
     })
 }
 
+#[cfg(not(riscv32_flat))]
 pub fn memories() -> impl Iterator<Item = Range<usize>> {
     let mut res = Vec::<_, 128>::new();
-    if let Some(fdt) = fdt_base() {
+    if let Some(fdt) = super::fdt_base() {
         for memory in fdt.memory() {
             for region in memory.regions() {
                 if let Some(region) = normalize_region(region.address, region.size) {
@@ -200,18 +201,18 @@ pub fn memories() -> impl Iterator<Item = Range<usize>> {
 }
 
 fn normalize_region(address: u64, size: u64) -> Option<Range<usize>> {
-    if size == 0 {
-        return None;
-    }
-
-    let start = normalize_fdt_address(address as usize);
-    let size = size as usize;
+    let size = usize::try_from(size).ok().filter(|size| *size != 0)?;
+    let start = normalize_fdt_address(usize::try_from(address).ok()?);
     let end = start.checked_add(size)?;
     Some(start..end)
 }
 
-fn normalize_fdt_address(address: usize) -> usize {
-    <crate::arch::Arch as crate::ArchTrait>::canonicalize_paddr(address)
+pub(crate) fn normalize_fdt_address(address: usize) -> usize {
+    #[cfg(not(riscv32_flat))]
+    return <crate::arch::Arch as crate::ArchTrait>::canonicalize_paddr(address);
+
+    #[cfg(riscv32_flat)]
+    address
 }
 
 #[cfg(test)]

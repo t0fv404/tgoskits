@@ -1,22 +1,24 @@
-use page_table_generic::{PhysAddr, VirtAddr};
 use ranges_ext::RangeOp;
 
 #[cfg(all(efi, target_arch = "loongarch64"))]
 use crate::mem::{MemoryType, covers_range};
+#[cfg(not(riscv32_flat))]
+use crate::smp::PerCpuMeta;
+#[cfg(not(riscv32_flat))]
+use crate::{ArchTrait, console::ArchConsoleOps};
 use crate::{
-    ArchTrait,
-    console::{ArchConsoleOps, ConsoleSpec, EarlyUartInitError, MmioUart},
-    mem::{EarlyMmioAuthorization, MemoryMap, overlaps},
-    smp::PerCpuMeta,
+    console::{ConsoleSpec, EarlyUartInitError, MmioUart},
+    mem::{EarlyMmioAuthorization, MemoryMap, PhysAddr, VirtAddr, overlaps},
 };
 
+#[cfg(not(riscv32_flat))]
 type ArchConsole = <crate::arch::Arch as ArchTrait>::Console;
 
 enum ConsoleSource {
     CommandLine,
-    #[cfg(not(target_arch = "riscv64"))]
+    #[cfg(not(any(riscv32_flat, target_arch = "riscv64")))]
     Spcr,
-    #[cfg(not(target_arch = "riscv64"))]
+    #[cfg(not(any(riscv32_flat, target_arch = "riscv64")))]
     DeviceTree,
 }
 
@@ -27,6 +29,7 @@ enum ConsoleSource {
 /// all typed CPU-local data and transferring the boot console, with local
 /// IRQs masked and before starting SMP.
 #[doc(hidden)]
+#[cfg(not(riscv32_flat))]
 pub unsafe fn initialize_primary_runtime() {
     // SAFETY: the caller owns the boot metadata and initialized the typed areas.
     unsafe { crate::smp::publish_percpu_layout() };
@@ -66,11 +69,11 @@ pub(crate) fn finish_primary() {
 fn select_boot_console() -> Result<(), EarlyUartInitError> {
     let cmdline = crate::console::cmdline_console()
         .map(|result| result.map(|spec| (spec, ConsoleSource::CommandLine)));
-    #[cfg(not(target_arch = "riscv64"))]
+    #[cfg(not(any(riscv32_flat, target_arch = "riscv64")))]
     let candidate = cmdline.or_else(|| {
         discover_firmware_console(crate::fdt::fdt_base(), crate::acpi::earlycon::discover)
     });
-    #[cfg(target_arch = "riscv64")]
+    #[cfg(any(riscv32_flat, target_arch = "riscv64"))]
     let candidate = cmdline;
 
     apply_console_selection(
@@ -90,12 +93,13 @@ fn select_boot_console() -> Result<(), EarlyUartInitError> {
             }
         },
         || {
+            #[cfg(not(riscv32_flat))]
             ArchConsole::init();
         },
     )
 }
 
-#[cfg(not(target_arch = "riscv64"))]
+#[cfg(not(any(riscv32_flat, target_arch = "riscv64")))]
 fn discover_firmware_console(
     fdt: Option<fdt_raw::Fdt<'_>>,
     read_spcr: impl FnOnce() -> Option<Result<ConsoleSpec, EarlyUartInitError>>,
@@ -150,6 +154,7 @@ fn activate_boot_mmio(
     {
         return Err(EarlyUartInitError::BootDataConflict);
     }
+    #[cfg(not(riscv32_flat))]
     if crate::acpi::console_shares_table_page(&pages) {
         return Err(EarlyUartInitError::AcpiTableConflict);
     }
@@ -221,7 +226,7 @@ fn loongson_uart0_window(uart: MmioUart, pages: &core::ops::Range<usize>) -> boo
         && pages == &LOONGSON_UART0_PAGE
 }
 
-#[cfg(target_arch = "riscv64")]
+#[cfg(any(riscv32_flat, target_arch = "riscv64"))]
 pub(crate) fn primary_init_early(params: PrimaryCpuInitInfo) {
     prepare_primary(params, None);
     finish_primary();
@@ -233,6 +238,7 @@ pub(crate) fn primary_init_early(params: PrimaryCpuInitInfo) {
 /// # Safety
 /// Only the boot CPU may enter this phase, with interrupts masked and all
 /// earlier console calls finished.
+#[cfg(not(riscv32_flat))]
 pub(crate) unsafe fn begin_mmu_switch(mapping: crate::mem::mmu::PagingResult) {
     // SAFETY: the caller owns the early console and is switching mappings.
     unsafe { crate::console::begin_relocation(mapping) };
@@ -241,11 +247,13 @@ pub(crate) unsafe fn begin_mmu_switch(mapping: crate::mem::mmu::PagingResult) {
 /// Reports a terminal failure on the boot CPU when the early console is available.
 #[cold]
 pub(crate) fn abort_boot(message: core::fmt::Arguments<'_>) -> ! {
+    #[cfg(not(riscv32_flat))]
     ax_cpu::interrupt::disable_irqs();
     println!("someboot: {message}");
     halt_boot_cpu()
 }
 
+#[cfg(not(riscv32_flat))]
 #[cold]
 pub(crate) fn fatal_boot_exception(message: core::fmt::Arguments<'_>) -> ! {
     // Boot vectors can remain installed after the platform has taken over.
@@ -256,6 +264,9 @@ pub(crate) fn fatal_boot_exception(message: core::fmt::Arguments<'_>) -> ! {
 }
 
 pub(crate) fn halt_boot_cpu() -> ! {
+    #[cfg(riscv32_flat)]
+    crate::riscv32::trap::park();
+    #[cfg(not(riscv32_flat))]
     loop {
         ax_cpu::interrupt::halt();
     }
@@ -268,6 +279,7 @@ pub(crate) fn halt_boot_cpu() -> ! {
 /// switched to its mapped boot stack with local IRQs masked. `cpu_meta_paddr`
 /// must name this CPU's finalized, immutable boot record in the current
 /// physical map.
+#[cfg(not(riscv32_flat))]
 pub(crate) unsafe extern "C" fn secondary_entry(cpu_meta_paddr: usize) -> ! {
     crate::arch::Arch::per_cpu_trap_init(false);
     let virt = crate::mem::phys_to_virt(cpu_meta_paddr);
@@ -305,7 +317,7 @@ mod tests {
         assert!(!loongson_uart0_window(uart, &pages));
     }
 
-    #[cfg(not(target_arch = "riscv64"))]
+    #[cfg(not(any(riscv32_flat, target_arch = "riscv64")))]
     #[test]
     fn firmware_console_follows_the_device_tree_when_both_tables_exist() {
         use fdt_edit::{Fdt, Node, Property};

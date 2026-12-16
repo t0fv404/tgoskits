@@ -1,4 +1,4 @@
-use crate::{ArchTrait, arch::Arch};
+use super::early_current_hart_id;
 
 #[derive(Clone)]
 enum CpuIdIterState {
@@ -20,8 +20,11 @@ pub(super) struct CpuIdIter {
 impl CpuIdIter {
     fn new() -> Self {
         Self::from_sources(
-            Arch::cpu_current_hartid(),
+            early_current_hart_id(),
+            #[cfg(not(riscv32_flat))]
             crate::acpi::cpu_id_list(),
+            #[cfg(riscv32_flat)]
+            None::<core::iter::Empty<usize>>,
             crate::fdt::cpu_id_list,
         )
     }
@@ -48,6 +51,7 @@ impl CpuIdIter {
     /// Capacity firmware must belong to the selected CPU identity namespace.
     /// ACPI capacity discovery is not implemented, so that source keeps the
     /// homogeneous default even when a conflicting FDT is also available.
+    #[cfg(any(not(riscv32_flat), test))]
     pub(super) fn capacity_fdt<'a>(
         &self,
         read_fdt: impl FnOnce() -> Option<fdt_raw::Fdt<'a>>,
@@ -66,7 +70,11 @@ impl Iterator for CpuIdIter {
     fn next(&mut self) -> Option<Self::Item> {
         let next_cpu_id = match &mut self.state {
             CpuIdIterState::Acpi(order) => {
-                crate::acpi::cpu_id_list().and_then(|cpu_ids| order.next(cpu_ids))
+                #[cfg(not(riscv32_flat))]
+                let ids = crate::acpi::cpu_id_list();
+                #[cfg(riscv32_flat)]
+                let ids = None::<core::iter::Empty<usize>>;
+                ids.and_then(|cpu_ids| order.next(cpu_ids))
             }
             CpuIdIterState::Fdt(order) => {
                 crate::fdt::cpu_id_list().and_then(|cpu_ids| order.next(cpu_ids))
