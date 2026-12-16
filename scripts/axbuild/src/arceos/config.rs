@@ -29,12 +29,33 @@ impl ArceosConfig {
     /// Validate a fully selected configuration without reading process state.
     pub fn validate(&self) -> Result<(), ConfigError> {
         <Self as crate::build::BuildConfiguration>::validate_input(self)?;
-        crate::build::validate_config_target(&self.common)?;
+        self.validate_target()?;
         if self.app_c.is_none() && self.package.as_deref().is_none_or(str::is_empty) {
             return Err(crate::build::invalid_config_value(
                 "package",
                 "<unspecified>",
                 "an ArceOS application package",
+            ));
+        }
+        Ok(())
+    }
+
+    fn validate_target(&self) -> Result<(), ConfigError> {
+        let target = self.common.target.as_deref().ok_or_else(|| {
+            crate::build::invalid_config_value("target", "<unspecified>", "a resolved build target")
+        })?;
+        arceos_arch_for_target_checked(target).map_err(|_| {
+            crate::build::invalid_config_value("target", target, "a supported ArceOS build target")
+        })?;
+        if target == crate::context::ARCEOS_RISCV32_TARGET
+            && (!self.freestanding
+                || self.to_bin
+                || self.common.max_cpu_num.is_some_and(|n| n != 1))
+        {
+            return Err(crate::build::invalid_config_value(
+                "target",
+                target,
+                "a freestanding single-hart RV32 ELF build",
             ));
         }
         Ok(())
@@ -92,7 +113,7 @@ impl crate::build::BuildConfiguration for ArceosConfig {
 }
 
 use crate::context::{
-    ArceosCommandSnapshot, ArceosQemuSnapshot, ArceosUbootSnapshot, arch_for_target_checked,
+    ArceosCommandSnapshot, ArceosQemuSnapshot, ArceosUbootSnapshot, arceos_arch_for_target_checked,
     snapshot_path_value,
 };
 
@@ -127,7 +148,7 @@ pub(crate) fn write_defconfig(workspace_root: &Path, preset_name: &str) -> anyho
     let snapshot = ArceosCommandSnapshot {
         preset: None,
         package: Some(package.to_owned()),
-        arch: Some(arch_for_target_checked(target)?.to_string()),
+        arch: Some(arceos_arch_for_target_checked(target)?.to_string()),
         target: Some(target.to_owned()),
         smp: None,
         config: Some(snapshot_path_value(workspace_root, &build_config_path)),

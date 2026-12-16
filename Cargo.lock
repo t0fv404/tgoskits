@@ -456,6 +456,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "arceos-rv32boot"
+version = "0.1.0"
+dependencies = [
+ "fdt-raw",
+ "someboot",
+]
+
+[[package]]
 name = "arceos-scheduler-latency-bench"
 version = "0.1.0"
 dependencies = [

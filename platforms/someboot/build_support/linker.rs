@@ -3,6 +3,7 @@ pub enum LinkerArch {
     Aarch64,
     Loongarch64,
     X86_64,
+    Riscv32,
     Riscv64,
 }
 
@@ -212,6 +213,7 @@ pub fn source_paths() -> Vec<&'static str> {
         LinkerArch::Aarch64.template().path,
         LinkerArch::Loongarch64.template().path,
         LinkerArch::X86_64.template().path,
+        LinkerArch::Riscv32.template().path,
         LinkerArch::Riscv64.template().path,
     ];
     paths.extend(FRAGMENTS.iter().map(|(path, ..)| *path));
@@ -228,7 +230,7 @@ impl LinkerArch {
         match self {
             Self::Aarch64 | Self::Loongarch64 => "\ttls PT_TLS FLAGS(4);\t/* R__ */",
             Self::X86_64 => "    tls PT_TLS FLAGS(4);",
-            Self::Riscv64 => "",
+            Self::Riscv32 | Self::Riscv64 => "",
         }
     }
 
@@ -248,6 +250,11 @@ impl LinkerArch {
                 path: "src/arch/x86_64/link.ld",
                 content: include_str!("../src/arch/x86_64/link.ld"),
                 replacements: X86_64_REPLACEMENTS,
+            },
+            LinkerArch::Riscv32 => LinkerTemplate {
+                path: "src/arch/riscv32/link.ld",
+                content: include_str!("../src/arch/riscv32/link.ld"),
+                replacements: RISCV64_REPLACEMENTS,
             },
             LinkerArch::Riscv64 => LinkerTemplate {
                 path: "src/arch/riscv64/link.ld",

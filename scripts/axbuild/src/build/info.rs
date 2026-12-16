@@ -622,6 +622,8 @@ pub(super) const AXSTD_STD_PACKAGE: &str = "ax-std";
 pub(crate) enum BareKernelLinkMode {
     /// Use the target's default relocation and linker policy.
     Default,
+    /// Link a fixed-address boot image using the someboot linker script.
+    Riscv32Entry,
     /// Produce a position-independent executable with the kernel linker script.
     Pie,
 }
@@ -630,6 +632,10 @@ impl BareKernelLinkMode {
     fn rustflags(self, target: &str) -> Vec<String> {
         match self {
             Self::Default => Vec::new(),
+            Self::Riscv32Entry => vec![
+                "-Clink-args=-Tsomeboot.x".to_string(),
+                "-Clink-args=-u _head".to_string(),
+            ],
             Self::Pie => {
                 let mut flags = vec![
                     "-Crelocation-model=pic".to_string(),

@@ -23,6 +23,10 @@ name = "riscv64-bare"
 target = "riscv64gc-unknown-none-elf"
 
 [[package.metadata.clippy.configurations]]
+name = "riscv32-machine-entry"
+target = "riscv32imac-unknown-none-elf"
+
+[[package.metadata.clippy.configurations]]
 name = "loongarch64-efi"
 target = "loongarch64-unknown-none-softfloat"
 features = ["efi"]
@@ -55,7 +59,7 @@ unexpected_cfgs = { level = "warn", check-cfg = [
 thiserror.workspace = true
 log = "0.4"
 
-[target.'cfg(not(target_os = "uefi"))'.dependencies]
+[target.'cfg(all(not(target_os = "uefi"), not(target_arch = "riscv32")))'.dependencies]
 ax-cpu.workspace = true
 trait-ffi.workspace = true
 acpi.workspace = true
@@ -89,6 +93,9 @@ uefi-raw.workspace = true
 uefi.workspace = true
 uefi-raw.workspace = true
 x86 = "0.52"
+
+[target.'cfg(all(target_arch = "riscv32", target_os = "none"))'.dependencies]
+some-serial.workspace = true
 
 [target.'cfg(all(target_arch = "riscv64", not(target_os = "uefi")))'.dependencies]
 sbi-rt = { workspace = true, features = ["legacy"] }

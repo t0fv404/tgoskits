@@ -139,6 +139,14 @@ pub(crate) fn append_backtrace_map(
         log::debug!("skip target symbol maps for direct x86_64 QEMU; host initramfs requires UEFI");
         return Ok(());
     }
+    if !qemu.uefi
+        && Path::new(target).file_stem().and_then(|stem| stem.to_str())
+            == Some(crate::context::ARCEOS_RISCV32_TARGET)
+    {
+        // Ostool's RV32 direct loader does not support a host initramfs.
+        log::debug!("skip target symbol maps for direct RV32 QEMU");
+        return Ok(());
+    }
     append_backtrace_map_to_initramfs(&mut qemu.boot.initramfs, map)
 }
 

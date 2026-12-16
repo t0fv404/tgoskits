@@ -4,7 +4,7 @@ use ostool::build::config::Cargo;
 use super::info::config_with_makefile_features;
 use crate::{
     build,
-    context::{ResolvedBuildRequest, WorkspaceContext},
+    context::{ARCEOS_RISCV32_TARGET, ResolvedBuildRequest, WorkspaceContext},
 };
 
 pub(crate) fn load_cargo_config(
@@ -55,7 +55,7 @@ fn resolve_cargo_config_with_defaults(
             &request.package,
             &request.target,
             metadata,
-            build::BareKernelLinkMode::Pie,
+            freestanding_link_mode(&request.target),
             include_default_features,
             request.runtime,
         )?
@@ -75,6 +75,13 @@ fn resolve_cargo_config_with_defaults(
     };
     cargo.to_bin |= to_bin;
     Ok((cargo, files))
+}
+
+fn freestanding_link_mode(target: &str) -> build::BareKernelLinkMode {
+    match target {
+        ARCEOS_RISCV32_TARGET => build::BareKernelLinkMode::Riscv32Entry,
+        _ => build::BareKernelLinkMode::Pie,
+    }
 }
 
 pub(crate) fn load_c_app_cargo_config(

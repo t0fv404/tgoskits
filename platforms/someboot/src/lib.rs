@@ -3,6 +3,7 @@
 #![cfg_attr(axtest_coverage, feature(coverage_attribute))]
 #![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
+#[cfg(any(test, not(target_arch = "riscv32")))]
 #[allow(unused_imports)]
 #[macro_use]
 extern crate alloc;
@@ -13,8 +14,12 @@ extern crate core;
 pub mod boot_resources;
 pub mod handoff;
 
+#[cfg(all(target_os = "none", target_arch = "riscv32"))]
+#[path = "arch/riscv32/mod.rs"]
+pub mod riscv32;
+
 cfg_select! {
-    not(target_os = "uefi") => {
+    all(not(target_os = "uefi"), not(target_arch = "riscv32")) => {
         #[macro_use]
         pub mod console;
 

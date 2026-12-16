@@ -1,0 +1,11 @@
+args = ["-machine", "virt", "-bios", "none", "-m", "128M", "-smp", "1", "-display", "none", "-serial", "stdio"]
+uefi = false
+to_bin = false
+timeout = 15
+fail_regex = ["RV32_ENTRY_FAILED"]
+
+[[shell_check_steps]]
+success_regex = ['(?m)^RV32: someboot primary entry\r?$']
+
+[[shell_check_steps]]
+success_regex = ['(?m)^RV32_ENTRY_OK\r?$']

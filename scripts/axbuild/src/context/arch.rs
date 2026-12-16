@@ -197,6 +197,12 @@ pub(crate) fn resolve_starry_arch_and_target(
     )
 }
 
+pub(crate) const ARCEOS_RISCV32_TARGET: &str = "riscv32imac-unknown-none-elf";
+
+pub(crate) fn arceos_arch_for_target_checked(target: &str) -> anyhow::Result<&'static str> {
+    arch_for_target_checked_impl(target, "ArceOS")
+}
+
 pub(crate) fn resolve_arceos_arch_and_target(
     arch: Option<String>,
     target: Option<String>,
@@ -243,12 +249,18 @@ pub(crate) fn validate_supported_target(
 }
 
 fn target_for_arch_checked_impl(arch: &str, component: &str) -> anyhow::Result<&'static str> {
+    if component == "ArceOS" && arch == "riscv32" {
+        return Ok(ARCEOS_RISCV32_TARGET);
+    }
     arch_spec(arch)
         .map(|spec| spec.target)
         .ok_or_else(|| unsupported_arch_error(arch, component))
 }
 
 fn arch_for_target_checked_impl(target: &str, component: &str) -> anyhow::Result<&'static str> {
+    if component == "ArceOS" && target == ARCEOS_RISCV32_TARGET {
+        return Ok("riscv32");
+    }
     arch_for_target(target).ok_or_else(|| {
         anyhow!(
             "unsupported {component} target `{target}`; expected one of {SUPPORTED_TARGET_VALUES}"

@@ -71,6 +71,7 @@ enum Arch {
     Loongarch64,
     Arch64,
     X86_64,
+    Riscv32,
     Riscv64,
 }
 
@@ -80,6 +81,7 @@ impl From<&str> for Arch {
             "loongarch64" => Arch::Loongarch64,
             "aarch64" => Arch::Arch64,
             "x86_64" => Arch::X86_64,
+            "riscv32" => Arch::Riscv32,
             "riscv64" => Arch::Riscv64,
             _ => panic!("unsupported target arch: {s}"),
         }
@@ -111,6 +113,7 @@ impl Build {
             Arch::Loongarch64 => self.prepare_loongarch64(),
             Arch::Arch64 => self.prepare_aarch64(),
             Arch::X86_64 => self.prepare_x86_64(),
+            Arch::Riscv32 => self.prepare_riscv32(),
             Arch::Riscv64 => self.prepare_riscv64(),
         }
 
@@ -152,6 +155,12 @@ impl Build {
         println!("cargo:rustc-cfg=efi");
 
         self.write_linker_script(LinkerArch::X86_64);
+    }
+
+    fn prepare_riscv32(&mut self) {
+        self.kernel_paddr = 0x8000_0000;
+        self.kernel_vaddr = self.kernel_paddr;
+        self.write_linker_script(LinkerArch::Riscv32);
     }
 
     fn prepare_riscv64(&mut self) {

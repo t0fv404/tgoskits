@@ -1,0 +1,12 @@
+[package]
+name = "arceos-rv32boot"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+
+[dependencies]
+fdt-raw.workspace = true
+someboot.workspace = true
+
+[package.metadata.docs.rs]
+targets = ["riscv32imac-unknown-none-elf"]
