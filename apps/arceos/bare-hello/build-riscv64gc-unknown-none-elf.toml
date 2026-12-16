@@ -1,0 +1,5 @@
+package = "arceos-bare-hello"
+target = "riscv64gc-unknown-none-elf"
+freestanding = true
+max_cpu_num = 1
+features = ["paging"]

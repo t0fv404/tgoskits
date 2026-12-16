@@ -329,6 +329,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "arceos-bare-hello"
+version = "0.1.0"
+dependencies = [
+ "ax-api",
+ "ax-runtime",
+]
+
+[[package]]
 name = "arceos-cpu-normal-freestanding"
 version = "0.1.0"
 dependencies = [

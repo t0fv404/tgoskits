@@ -1,0 +1,17 @@
+[package]
+name = "arceos-bare-hello"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+
+[features]
+paging = ["ax-runtime/paging"]
+
+[dependencies]
+ax-api.workspace = true
+ax-runtime.workspace = true
+
+[[package.metadata.clippy.configurations]]
+name = "riscv64-freestanding"
+target = "riscv64gc-unknown-none-elf"
+features = ["paging"]
