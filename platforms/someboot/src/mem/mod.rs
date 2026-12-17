@@ -334,13 +334,7 @@ pub fn page_size() -> usize {
     core::ptr::addr_of!(PAGE_SIZE) as usize
 }
 
-#[cfg(not(riscv32_flat))]
 pub(crate) fn memory_map_setup() {
-    // let kernel_range = kimage_range();
-    // let desc = MemoryDescriptor::new_with_range(kernel_range, MemoryType::KImage);
-
-    // add_memory_descriptor(desc).unwrap();
-
     let ram_range = ram::used_range();
     if !ram_range.is_empty() {
         let desc = MemoryDescriptor::new_with_range(ram_range, MemoryType::BootData);

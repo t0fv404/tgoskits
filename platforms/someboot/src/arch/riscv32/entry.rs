@@ -6,10 +6,6 @@ use crate::{
     fdt,
 };
 
-unsafe extern "Rust" {
-    fn __someboot_riscv32_continue(hart_id: usize, fdt_paddr: usize) -> !;
-}
-
 unsafe extern "C" {
     static __bss_start: u8;
     static __bss_stop: u8;
@@ -45,7 +41,7 @@ unsafe extern "C" fn _head() -> ! {
     )
 }
 
-unsafe extern "C" fn primary_entry(hart_id: usize, fdt_paddr: usize) -> ! {
+unsafe extern "C" fn primary_entry(_hart_id: usize, fdt_paddr: usize) -> ! {
     // SAFETY: _head establishes the exclusive boot context with a valid stack.
     unsafe { clear_bss() };
     // SAFETY: the single QEMU boot hart owns the fixed UART with IRQs masked.
@@ -63,9 +59,7 @@ unsafe extern "C" fn primary_entry(hart_id: usize, fdt_paddr: usize) -> ! {
         kernel_end: (&raw const __kernel_code_end as usize).into(),
         kernel_start_link: crate::consts::VM_LOAD_ADDRESS.into(),
     });
-    // SAFETY: early init published the boot map and DTB copy. The original
-    // address is passed only for comparison and must not be dereferenced.
-    unsafe { __someboot_riscv32_continue(hart_id, fdt_paddr) }
+    crate::prime_entry()
 }
 
 /// # Safety

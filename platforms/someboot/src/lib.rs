@@ -38,6 +38,8 @@ cfg_select! {
 #[cfg(riscv32_flat)]
 #[path = "arch/riscv32/mod.rs"]
 pub mod riscv32;
+#[cfg(riscv32_flat)]
+use riscv32 as arch;
 
 cfg_select! {
     all(not(target_os = "uefi"), not(riscv32_flat)) => {
@@ -324,36 +326,38 @@ cfg_select! {
         pub fn set_user_page_table(pt: PageTableInfo) {
             arch::Arch::set_user_page_table(pt);
         }
-
-        /// Entry point after enabling MMU
-        fn prime_entry() -> ! {
-            // The runtime entry publishes boot-owned state before enabling IRQs.
-            ax_cpu::interrupt::disable_irqs();
-            // SAFETY: the primary reached its final stack and mappings, and
-            // relocation and the architecture's transition barriers are done.
-            unsafe { console::finish_relocation() };
-            println!("MMU ok...");
-            #[cfg(target_arch = "aarch64")]
-            arch::prepare_power();
-
-            println!("Trap vector at {:#x}", arch::Arch::trap_addr());
-
-            // mem::init_after_mmu();
-            mem::memory_map_setup();
-            mem::print_memory_map();
-
-            unsafe extern "C" {
-                fn __someboot_main() -> !;
-            }
-
-            let entry = __someboot_main as *const () as usize;
-            let sp = smp::primary_stack_top_virtual().expect("the primary boot stack is reserved");
-            println!(
-                "Jumping to main entry point at {:#x} with SP {:#p}",
-                entry, sp as *const u8
-            );
-            arch::Arch::jump_to(entry, sp)
-        }
     }
     _ => {}
+}
+
+/// Finishes boot preparation and enters the platform on the reserved primary stack.
+#[cfg(not(target_os = "uefi"))]
+fn prime_entry() -> ! {
+    // RV32 enters with machine IRQs already masked and does not change mappings.
+    #[cfg(not(riscv32_flat))]
+    {
+        // The runtime entry publishes boot-owned state before enabling IRQs.
+        ax_cpu::interrupt::disable_irqs();
+        // SAFETY: the primary reached its final stack and mappings, and
+        // relocation and the architecture's transition barriers are done.
+        unsafe { console::finish_relocation() };
+        println!("MMU ok...");
+        #[cfg(target_arch = "aarch64")]
+        arch::prepare_power();
+
+        println!("Trap vector at {:#x}", arch::Arch::trap_addr());
+    }
+
+    mem::memory_map_setup();
+    mem::print_memory_map();
+
+    unsafe extern "C" {
+        fn __someboot_main() -> !;
+    }
+
+    let entry = __someboot_main as *const () as usize;
+    let sp = smp::primary_stack_top_virtual().expect("the primary boot stack is reserved");
+    println!("Jumping to main entry point at {entry:#x} with SP {sp:#x}");
+
+    arch::Arch::jump_to(entry, sp)
 }

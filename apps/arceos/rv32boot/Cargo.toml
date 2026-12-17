@@ -5,6 +5,7 @@ edition.workspace = true
 publish = false
 
 [dependencies]
+ax-plat.workspace = true
 fdt-raw.workspace = true
 someboot = { workspace = true, features = ["riscv32"] }
 

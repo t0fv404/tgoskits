@@ -22,39 +22,28 @@ static __CPU_LOCAL_AREA_PREFIX: [u8; 64] = [0; 64];
 static __CPU_LOCAL_TEMPLATE_END: u8 = 0;
 
 unsafe extern "C" {
-    static __cpu0_stack: u8;
-    static __cpu0_stack_top: u8;
     static __kernel_code_end: u8;
     fn _head();
 }
 
-// This fixture consumes the real entry handoff without linking ax-runtime.
+// Stand in for the dynamic platform until its RV32 runtime backend is available.
 #[unsafe(no_mangle)]
-fn __someboot_riscv32_continue(hart_id: usize, original_fdt_paddr: usize) -> ! {
-    let memory_map = memory_map();
-    match check_entry(hart_id, original_fdt_paddr, memory_map) {
-        Ok(()) => {
-            for region in memory_map {
-                let range = physical_range(region);
-                someboot::println!(
-                    "  {} {:#x}..{:#x}",
-                    region.memory_type,
-                    range.start,
-                    range.end
-                );
-            }
-            someboot::println!("RV32_ENTRY_OK");
-        }
+extern "C" fn __someboot_main() -> ! {
+    let cpu_idx = someboot::smp::early_current_cpu_idx();
+    let fdt = someboot::fdt_addr_phys().unwrap_or(0);
+    ax_plat::call_main(cpu_idx, fdt)
+}
+
+#[ax_plat::main]
+fn app_main(cpu_idx: usize, fdt: usize) -> ! {
+    match check_entry(cpu_idx, fdt, memory_map()) {
+        Ok(()) => someboot::println!("RV32_ENTRY_OK"),
         Err(reason) => someboot::println!("RV32_ENTRY_FAILED: {reason}"),
     }
     halt()
 }
 
-fn check_entry(
-    hart_id: usize,
-    original_fdt_paddr: usize,
-    memory_map: &[MemoryDescriptor],
-) -> Result<(), &'static str> {
+fn check_entry(cpu_idx: usize, fdt: usize, map: &[MemoryDescriptor]) -> Result<(), &'static str> {
     let (observed_hart, status, mie, sp, gp, expected_gp): (
         usize,
         usize,
@@ -85,50 +74,37 @@ fn check_entry(
             options(nomem, nostack),
         );
     }
-    let stack_start = &raw const __cpu0_stack as usize;
-    let stack_top = &raw const __cpu0_stack_top as usize;
-    if !(stack_start <= sp && sp <= stack_top && sp.is_multiple_of(16)) {
-        return Err("invalid boot stack");
-    }
     if gp != expected_gp {
         return Err("invalid global pointer");
     }
-    if hart_id != observed_hart || status & (1 << 3) != 0 || mie != 0 {
-        return Err("unexpected hart or machine IRQ state");
+    if cpu_idx != 0 || status & (1 << 3) != 0 || mie != 0 {
+        return Err("unexpected logical CPU or machine IRQ state");
     }
     // SAFETY: only this hart accesses the aligned BSS probe after the entry.
     if unsafe { (&raw const BSS_PROBE).read_volatile() } != 0 {
         return Err("BSS was not cleared");
     }
 
-    check_saved_fdt(
-        hart_id,
-        original_fdt_paddr,
-        stack_start..stack_top,
-        memory_map,
-    )?;
     let layout = someboot::smp::reserved_percpu_layout().ok_or("missing per-CPU reservation")?;
-    if layout.area_count != 1
-        || !covers(
-            memory_map,
-            layout.runtime_base..layout.runtime_base + layout.area_stride,
-            MemoryType::PerCpuData,
-        )
-    {
+    let area = layout.runtime_base..layout.runtime_base + layout.area_stride;
+    if layout.area_count != 1 || !covers(map, area.clone(), MemoryType::PerCpuData) {
         return Err("expected one reserved per-CPU region");
     }
-    check_memory_map(memory_map)
+    if !area.contains(&sp) || !sp.is_multiple_of(16) {
+        return Err("not running on the reserved primary stack");
+    }
+    check_saved_fdt(observed_hart, fdt, area, map)?;
+    check_memory_map(map)
 }
 
 fn check_saved_fdt(
     hart_id: usize,
-    original_fdt_paddr: usize,
-    stack: Range<usize>,
+    copied: usize,
+    cpu_area: Range<usize>,
     map: &[MemoryDescriptor],
 ) -> Result<(), &'static str> {
-    let copied = someboot::fdt_addr_phys().ok_or("missing DTB copy")?;
-    if copied == original_fdt_paddr {
-        return Err("DTB address still points to the original");
+    if copied == 0 {
+        return Err("missing DTB copy");
     }
     let header_end = copied
         .checked_add(size_of::<Header>())
@@ -158,14 +134,14 @@ fn check_saved_fdt(
     }
     if !fdt.memory().any(|memory| {
         memory.regions().any(|ram| {
-            ram.address <= stack.start as u64
+            ram.address <= cpu_area.start as u64
                 && ram
                     .address
                     .checked_add(ram.size)
-                    .is_some_and(|end| stack.end as u64 <= end)
+                    .is_some_and(|end| cpu_area.end as u64 <= end)
         })
     }) {
-        return Err("boot stack is outside FDT RAM");
+        return Err("primary CPU area is outside FDT RAM");
     }
     if !fdt.find_children_by_path("/cpus").any(|node| {
         node.name().starts_with("cpu@")
@@ -209,7 +185,8 @@ fn physical_range(region: &MemoryDescriptor) -> Range<usize> {
 }
 
 #[panic_handler]
-fn panic(_: &PanicInfo<'_>) -> ! {
+fn panic(info: &PanicInfo<'_>) -> ! {
+    someboot::println!("RV32_ENTRY_FAILED: {info}");
     halt()
 }
 

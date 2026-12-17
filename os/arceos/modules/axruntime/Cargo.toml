@@ -90,7 +90,7 @@ ax-memory-addr = {workspace = true}
 ax-mm = {workspace = true, optional = true}
 ax-net = {workspace = true, optional = true}
 ax-percpu.workspace = true
-ax-plat = {workspace = true}
+ax-plat = { workspace = true, features = ["platform"] }
 ax-sync = { workspace = true, features = ["sleep"] }
 ax-task.workspace = true
 cpu-local.workspace = true

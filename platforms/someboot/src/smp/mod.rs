@@ -309,9 +309,7 @@ fn percpu_layout_for_count(count: usize) -> Option<PerCpuDataLayout> {
 
 /// Returns the final mapped stack top without reading unpublished metadata.
 ///
-/// Primary MMU transitions use this pure reserved-layout calculation before
-/// [`publish_percpu_layout`] constructs and publishes [`PerCpuMeta`].
-#[cfg(not(riscv32_flat))]
+/// The primary boot path uses the reserved layout before publishing CPU metadata.
 pub(crate) fn primary_stack_top_virtual() -> Option<usize> {
     // Firmware CPU enumeration always places the boot CPU first.
     layout::cpu_stack_top(0).map(|stack_top| cpu_area_phys_to_virt(stack_top) as usize)

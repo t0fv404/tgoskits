@@ -197,7 +197,7 @@ ax-mm = { version = "0.8", path = "os/arceos/modules/axmm" }
 ax-net = { version = "0.13", path = "net/ax-net" }
 ax-percpu = { version = "0.4", path = "components/percpu/percpu" }
 ax-percpu-macros = { version = "0.4", path = "components/percpu/percpu_macros" }
-ax-plat = { version = "0.15", path = "platforms/ax-plat" }
+ax-plat = { version = "0.15", path = "platforms/ax-plat", default-features = false }
 ax-plat-macros = { version = "0.3", path = "platforms/ax-plat-macros" }
 ax-posix-api = { version = "0.6.8", path = "os/arceos/api/arceos_posix_api" }
 ax-riscv-plic = { version = "0.4", path = "drivers/intc/riscv_plic" }

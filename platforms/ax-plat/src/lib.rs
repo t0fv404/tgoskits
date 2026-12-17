@@ -2,20 +2,35 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![doc = include_str!("../README.md")]
 
+//! Disabling the default `platform` feature leaves the boot entry ABI available
+//! without the runtime platform interfaces.
+
+#[cfg(feature = "platform")]
 extern crate alloc;
 
+#[cfg(feature = "platform")]
 #[macro_use]
 extern crate ax_plat_macros;
 
+#[cfg(feature = "platform")]
 pub mod console;
+#[cfg(feature = "platform")]
 pub mod cpu;
+#[cfg(feature = "platform")]
 pub mod init;
+#[cfg(feature = "platform")]
 pub mod irq;
+#[cfg(feature = "platform")]
 pub mod mem;
+#[cfg(feature = "platform")]
 pub mod percpu;
+#[cfg(feature = "platform")]
 pub mod platform;
+#[cfg(feature = "platform")]
 pub mod power;
+#[cfg(feature = "platform")]
 mod scheduler_clock;
+#[cfg(feature = "platform")]
 pub mod time;
 
 pub use ax_crate_interface::impl_interface as impl_plat_interface;
