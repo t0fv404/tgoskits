@@ -2,6 +2,22 @@ use super::*;
 
 pub(crate) const RV32_STD_TARGET: &str = "riscv32imac-unknown-linux-musl";
 
+/// Returns whether a logical or Rust `std` target uses the flat RV32 boot path.
+pub(crate) fn is_flat_riscv32_target(target: &str) -> bool {
+    matches!(
+        target,
+        crate::context::ARCEOS_RISCV32_TARGET | RV32_STD_TARGET
+    )
+}
+
+const STD_TARGETS: &[&str] = &[
+    "x86_64-unknown-linux-musl",
+    "aarch64-unknown-linux-musl",
+    RV32_STD_TARGET,
+    "riscv64gc-unknown-linux-musl",
+    "loongarch64-unknown-linux-musl",
+];
+
 pub(super) struct StdBuildTarget {
     pub(super) target_name: String,
     pub(super) target: String,
@@ -71,10 +87,7 @@ pub(super) fn std_build_target_for(target: &str) -> anyhow::Result<StdBuildTarge
         ("x86_64-unknown-linux-musl", "x86_64-linux-musl")
     } else if target.starts_with("aarch64-") {
         ("aarch64-unknown-linux-musl", "aarch64-linux-musl")
-    } else if matches!(
-        target,
-        crate::context::ARCEOS_RISCV32_TARGET | RV32_STD_TARGET
-    ) {
+    } else if is_flat_riscv32_target(target) {
         (RV32_STD_TARGET, "riscv32-linux-musl")
     } else if target.starts_with("riscv64") {
         ("riscv64gc-unknown-linux-musl", "riscv64-linux-musl")
@@ -109,14 +122,7 @@ pub(super) fn std_build_target_for(target: &str) -> anyhow::Result<StdBuildTarge
 
 /// Resolves explicit kernel standard-library targets for static checking.
 pub(crate) fn std_check_target_for(target: &str) -> Option<super::bare_build::CargoBuildTarget> {
-    if !matches!(
-        target,
-        "x86_64-unknown-linux-musl"
-            | "aarch64-unknown-linux-musl"
-            | RV32_STD_TARGET
-            | "riscv64gc-unknown-linux-musl"
-            | "loongarch64-unknown-linux-musl"
-    ) {
+    if !STD_TARGETS.contains(&target) {
         return None;
     }
     let mut resolved =

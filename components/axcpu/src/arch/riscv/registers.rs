@@ -1,4 +1,49 @@
-//! Integer register images shared by RV32 and RV64.
+//! Integer register images and thread pointer access shared by RV32 and RV64.
+
+#[cfg(kernel_tls)]
+use crate::context::KernelTlsBase;
+
+/// Reads the raw `tp` register without interpreting its software-owned value.
+#[inline]
+pub fn read_tp() -> usize {
+    let value;
+    // SAFETY: this only copies the current register.
+    unsafe { core::arch::asm!("mv {}, tp", out(reg) value, options(nostack)) };
+    value
+}
+
+/// Installs the raw `tp` register.
+///
+/// # Safety
+/// The caller must own the final register transition. The selected CPU area,
+/// task header, or TLS allocation must remain alive and satisfy the image's
+/// register convention for the following instructions and trap entry.
+#[inline]
+pub unsafe fn write_tp(value: usize) {
+    // SAFETY: the caller owns the register transition and its referenced state.
+    unsafe { core::arch::asm!("mv tp, {}", in(reg) value, options(nostack)) };
+}
+
+/// Reads the current task's kernel TLS base from `tp`.
+#[inline]
+#[cfg(kernel_tls)]
+pub fn read_thread_pointer() -> KernelTlsBase {
+    KernelTlsBase::new(read_tp())
+}
+
+/// Installs the current task's kernel TLS base in `tp`.
+///
+/// The CPU-local base remains in the privilege mode's scratch register.
+///
+/// # Safety
+/// The caller must own the register transition. The TLS base must belong to
+/// the execution context being installed and stay valid while it can run.
+#[inline]
+#[cfg(kernel_tls)]
+pub unsafe fn write_thread_pointer(tls_base: KernelTlsBase) {
+    // SAFETY: the caller owns this transition and retains the task's allocation.
+    unsafe { write_tp(tls_base.as_usize()) };
+}
 
 /// General registers of RISC-V.
 #[repr(C)]

@@ -23,7 +23,7 @@
 //!             +-------------------------+- (total length: tls_area_size)
 //! ```
 //!
-//! ## TLS layout for AArch64 and RISC-V
+//! ## TLS layout for AArch64, RISC-V, and LoongArch
 //!
 //! ```text
 //!             +-------------------------+
@@ -67,10 +67,7 @@ cfg_if::cfg_if! {
     } else if #[cfg(target_arch = "aarch64")] {
         const TCB_SIZE: usize = 0;
         const GAP_ABOVE_TP: usize = 16;
-    } else if #[cfg(any(target_arch = "riscv32", target_arch = "riscv64"))] {
-        const TCB_SIZE: usize = 0;
-        const GAP_ABOVE_TP: usize = 0;
-    } else if #[cfg(target_arch = "loongarch64")] {
+    } else if #[cfg(any(target_arch = "riscv32", target_arch = "riscv64", target_arch = "loongarch64"))] {
         const TCB_SIZE: usize = 0;
         const GAP_ABOVE_TP: usize = 0;
     }
@@ -144,45 +141,24 @@ fn static_tls_size() -> usize {
 fn static_tls_offset() -> usize {
     if cfg!(target_arch = "x86_64") {
         0
-    } else if cfg!(any(
-        target_arch = "aarch64",
-        target_arch = "riscv32",
-        target_arch = "riscv64",
-        target_arch = "loongarch64"
-    )) {
-        TCB_SIZE + GAP_ABOVE_TP
     } else {
-        unreachable!()
+        TCB_SIZE + GAP_ABOVE_TP
     }
 }
 
 fn tp_offset() -> usize {
     if cfg!(target_arch = "x86_64") {
         static_tls_size()
-    } else if cfg!(any(
-        target_arch = "aarch64",
-        target_arch = "riscv32",
-        target_arch = "riscv64",
-        target_arch = "loongarch64"
-    )) {
-        TCB_SIZE
     } else {
-        unreachable!()
+        TCB_SIZE
     }
 }
 
 fn tls_area_size() -> usize {
     if cfg!(target_arch = "x86_64") {
         static_tls_size() + TCB_SIZE
-    } else if cfg!(any(
-        target_arch = "aarch64",
-        target_arch = "riscv32",
-        target_arch = "riscv64",
-        target_arch = "loongarch64"
-    )) {
-        TCB_SIZE + GAP_ABOVE_TP + static_tls_size()
     } else {
-        unreachable!()
+        static_tls_offset() + static_tls_size()
     }
 }
 

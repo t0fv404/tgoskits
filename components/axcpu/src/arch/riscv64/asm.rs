@@ -6,8 +6,6 @@ use riscv::{
     register::{satp, sstatus, stvec},
 };
 
-#[cfg(kernel_tls)]
-use crate::KernelTlsBase;
 #[cfg(feature = "uspace")]
 use crate::mmu::HardwareAddressSpace;
 
@@ -233,32 +231,6 @@ pub unsafe fn write_trap_vector_base(stvec: usize) {
     reg.set_address(stvec);
     reg.set_trap_mode(stvec::TrapMode::Direct);
     unsafe { stvec::write(reg) }
-}
-
-/// Reads the current task's kernel thread pointer (`tp`).
-///
-/// The value is task-owned kernel TLS. CPU-local state is anchored by
-/// `sscratch` and must not be inferred from this register.
-#[inline]
-#[cfg(kernel_tls)]
-pub fn read_thread_pointer() -> KernelTlsBase {
-    KernelTlsBase::new(super::registers::read_tp())
-}
-
-/// Writes the current task's kernel thread pointer (`tp`).
-///
-/// The value is task-owned kernel TLS. CPU-local state is anchored by
-/// `sscratch` and must not be installed through this API.
-///
-/// # Safety
-///
-/// The caller must ensure that `tls_base` belongs to the execution context
-/// currently being installed and remains valid while that context can run.
-#[inline]
-#[cfg(kernel_tls)]
-pub unsafe fn write_thread_pointer(tls_base: KernelTlsBase) {
-    // SAFETY: this TLS boundary owns the raw register transition.
-    unsafe { super::registers::write_tp(tls_base.as_usize()) }
 }
 
 #[cfg(feature = "uspace")]

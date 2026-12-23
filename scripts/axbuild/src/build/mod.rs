@@ -61,7 +61,7 @@ pub(crate) use platform::{
     apply_makefile_features, default_build_info_path_in_workspace, makefile_features_from_env,
 };
 use std_build::*;
-pub(crate) use std_build::{RV32_STD_TARGET, std_check_target_for};
+pub(crate) use std_build::{RV32_STD_TARGET, is_flat_riscv32_target, std_check_target_for};
 
 #[cfg(test)]
 mod tests;

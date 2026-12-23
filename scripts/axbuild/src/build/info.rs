@@ -783,7 +783,7 @@ pub(crate) fn resolve_std_cargo_config(
     let std_target = std_build_target_for(target)?;
     // The RV32 boot backend has no paging provider. Cargo metadata aggregates
     // features from target-specific dependencies for the other architectures.
-    let mmu_enabled = std_target.target_name != RV32_STD_TARGET
+    let mmu_enabled = !is_flat_riscv32_target(&std_target.target_name)
         && package_mmu_enabled(
             package,
             metadata,
@@ -886,7 +886,7 @@ pub(crate) fn into_prepared_no_std_cargo_config_with_metadata_and_defaults(
     runtime: RuntimeValues,
 ) -> anyhow::Result<Cargo> {
     normalize_mmu_feature_aliases(&mut config, package, metadata)?;
-    let mmu_enabled = target != crate::context::ARCEOS_RISCV32_TARGET
+    let mmu_enabled = !is_flat_riscv32_target(target)
         && package_mmu_enabled(
             package,
             metadata,

@@ -12,14 +12,6 @@ pub fn read_mhartid() -> usize {
     value
 }
 
-/// Reads the current thread pointer register.
-pub fn read_tp() -> usize {
-    let value;
-    // SAFETY: this copies the register value without dereferencing it.
-    unsafe { core::arch::asm!("mv {}, tp", out(reg) value, options(nomem, nostack)) };
-    value
-}
-
 /// Reads the CPU-owned machine scratch register.
 #[cfg(kernel_tls)]
 pub fn read_mscratch() -> usize {
@@ -37,16 +29,8 @@ pub unsafe fn write_mscratch(value: usize) {
     unsafe { riscv::register::mscratch::write(value) };
 }
 
-/// Installs the raw `tp` register.
-///
-/// # Safety
-/// The caller must own the register transition and retain the initialized
-/// CPU area or task TLS allocation required by the selected image.
-pub unsafe fn write_tp(value: usize) {
-    // SAFETY: the caller owns the register transition and its referenced state.
-    unsafe { core::arch::asm!("mv tp, {}", in(reg) value, options(nostack)) };
-}
-
 #[path = "../riscv/registers.rs"]
 mod general;
-pub use general::{GeneralRegisters, GprIndex};
+pub use general::{GeneralRegisters, GprIndex, read_tp, write_tp};
+#[cfg(kernel_tls)]
+pub use general::{read_thread_pointer, write_thread_pointer};

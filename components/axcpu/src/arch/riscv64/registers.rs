@@ -16,36 +16,15 @@
 
 pub use riscv::register::sstatus::{self, FS, Sstatus};
 
-#[cfg(kernel_tls)]
-pub use super::asm::{read_thread_pointer, write_thread_pointer};
 #[cfg(target_arch = "riscv64")]
 pub use super::context::FpState;
 pub use super::local_state::{CpuEntryState, TaskEntryState};
 
 #[path = "../riscv/registers.rs"]
 mod general;
-pub use general::{GeneralRegisters, GprIndex};
-
-/// Reads the raw `tp` register; its software meaning belongs to the caller.
-#[inline]
-pub fn read_tp() -> usize {
-    let value;
-    // SAFETY: this only copies the current register; no pointer is followed.
-    unsafe { core::arch::asm!("mv {}, tp", out(reg) value, options(nostack)) };
-    value
-}
-
-/// Installs the raw `tp` register.
-///
-/// # Safety
-/// The caller must own the final TLS or task-anchor transition. The selected
-/// object must remain alive and compatible with every following instruction
-/// and exception entry; no Rust code may observe an intermediate binding.
-#[inline]
-pub unsafe fn write_tp(value: usize) {
-    // SAFETY: the caller owns the register transition and its referenced state.
-    unsafe { core::arch::asm!("mv tp, {}", in(reg) value, options(nostack)) };
-}
+pub use general::{GeneralRegisters, GprIndex, read_tp, write_tp};
+#[cfg(kernel_tls)]
+pub use general::{read_thread_pointer, write_thread_pointer};
 
 /// Reads supervisor scratch without interpreting its software-owned contents.
 #[inline]
