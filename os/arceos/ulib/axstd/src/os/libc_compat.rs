@@ -2006,7 +2006,7 @@ mod pthread {
         if ret < 0 { -ret } else { ret }
     }
 
-    type PthreadTlsValues = [*mut c_void; MAX_PTHREAD_KEYS];
+    type PthreadTlsValues = Vec<*mut c_void>;
     type PthreadTlsMap = BTreeMap<u64, ForceSendSync<PthreadTlsValues>>;
     type CxaThreadDtorMap = BTreeMap<u64, Vec<CxaThreadDtor>>;
 
@@ -2082,10 +2082,10 @@ mod pthread {
                     let Some(destructor) = slot.as_ref().and_then(|slot| slot.destructor) else {
                         continue;
                     };
-                    let value = values.0[key];
-                    if !value.is_null() {
-                        values.0[key] = ptr::null_mut();
-                        records.push((destructor, value));
+                    if let Some(value) = values.0.get_mut(key)
+                        && !value.is_null()
+                    {
+                        records.push((destructor, core::mem::replace(value, ptr::null_mut())));
                     }
                 }
             }
@@ -2530,7 +2530,9 @@ mod pthread {
         };
         *slot = None;
         for values in TLS_VALUES.lock().values_mut() {
-            values.0[key as usize] = ptr::null_mut();
+            if let Some(value) = values.0.get_mut(key as usize) {
+                *value = ptr::null_mut();
+            }
         }
         0
     }
@@ -2546,7 +2548,7 @@ mod pthread {
         TLS_VALUES
             .lock()
             .get(&current_task_key())
-            .map(|values| values.0[key as usize])
+            .and_then(|values| values.0.get(key as usize).copied())
             .unwrap_or(ptr::null_mut())
     }
 
@@ -2558,19 +2560,23 @@ mod pthread {
         key: libc::pthread_key_t,
         value: *const c_void,
     ) -> c_int {
+        let key = key as usize;
         let keys = KEY_SLOTS.lock();
-        if keys
-            .get(key as usize)
-            .and_then(|slot| slot.as_ref())
-            .is_none()
-        {
+        if keys.get(key).and_then(|slot| slot.as_ref()).is_none() {
             return Errno::EINVAL.into_raw();
         }
         let mut tls_values = TLS_VALUES.lock();
-        tls_values
+        let values = &mut tls_values
             .entry(current_task_key())
-            .or_insert_with(|| ForceSendSync([ptr::null_mut(); MAX_PTHREAD_KEYS]))
-            .0[key as usize] = value.cast_mut();
+            .or_insert_with(|| ForceSendSync(Vec::new()))
+            .0;
+        if key >= values.len() {
+            if values.try_reserve(key + 1 - values.len()).is_err() {
+                return Errno::ENOMEM.into_raw();
+            }
+            values.resize(key + 1, ptr::null_mut());
+        }
+        values[key] = value.cast_mut();
         0
     }
 

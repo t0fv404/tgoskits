@@ -9,7 +9,7 @@ use rdrive::{
     probe::{OnProbeError, fdt::NodeType},
     register::{FdtInfo, ProbeFdt},
 };
-#[cfg(target_arch = "riscv32")]
+#[cfg(all(target_arch = "riscv32", not(feature = "esp32p4")))]
 use riscv::register::mie;
 #[cfg(target_arch = "riscv64")]
 use riscv::register::{sie, sip};
@@ -98,7 +98,7 @@ fn set_local_interrupt(
             (LocalInterrupt::External, false) => sie::clear_sext(),
         }
     }
-    #[cfg(target_arch = "riscv32")]
+    #[cfg(all(target_arch = "riscv32", not(feature = "esp32p4")))]
     unsafe {
         match (interrupt, enable) {
             (LocalInterrupt::Timer, true) => mie::set_mtimer(),
@@ -108,6 +108,17 @@ fn set_local_interrupt(
             (LocalInterrupt::External, true) => mie::set_mext(),
             (LocalInterrupt::External, false) => mie::clear_mext(),
         }
+    }
+    #[cfg(all(target_arch = "riscv32", feature = "esp32p4"))]
+    {
+        use crate::irq_routing::{RISCV_SOFT_CAUSE, RISCV_TIMER_CAUSE};
+
+        let irq = match interrupt {
+            LocalInterrupt::Timer => RISCV_TIMER_CAUSE,
+            LocalInterrupt::Software => RISCV_SOFT_CAUSE,
+            LocalInterrupt::External => return Err(crate::irq::IrqError::Unsupported),
+        };
+        someboot::riscv32::irq::set_irq_enabled(irq, enable);
     }
     Ok(())
 }
@@ -330,7 +341,7 @@ fn enable_local_interrupts() {
         sie::set_stimer();
         sie::set_sext();
     }
-    #[cfg(target_arch = "riscv32")]
+    #[cfg(all(target_arch = "riscv32", not(feature = "esp32p4")))]
     unsafe {
         mie::set_msoft();
         mie::set_mtimer();

@@ -118,6 +118,7 @@ usb = ["ax-driver/usb"]
 
 # Real Time Clock (RTC) Driver.
 rtc = ["ax-runtime/rtc"]
+esp32p4 = ["ax-runtime/esp32p4"]
 # Backtrace
 backtrace = ["axbacktrace/alloc"]
 

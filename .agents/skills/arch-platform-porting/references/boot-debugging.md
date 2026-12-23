@@ -742,7 +742,13 @@ SMP 的 `task-stack-guard-page` 保留跨核创建与迁移，但按 QEMU profil
 
 ## ESP32-P4 rev 3 启动
 
-ESP32-P4 使用 espflash 4.7.0 自带的 rev 3 DIO 二级引导程序，按 ESP-IDF 应用镜像约定加载 SRAM 并建立两个 Flash 映射段。用 `readelf -hlW` 核对 `_head` 位于 `0x4ff80000`，`.flash.appdesc` 和 `.text` 的独立装载段位于 `0x40000020` 与 `0x40010000`。`esp32p4.ld` 复用通用链接片段，`build_support/esp32p4.rs` 以同一 RAM 边界约束链接产物和生成的设备树。该边界排除最大 L2 缓存区以及已验证引导程序的全部装载段。UART0 继承引导程序的配置，沿 RV64 固件控制台使用的 `ArchConsoleOps` 分派到 P4 ECO5 ROM 输出函数。ESP-IDF 入口没有设备树参数，`primary_entry()` 选择内置设备树后复用共用的内存图、设备树复制和主核切栈。用 esp-emu 的默认 ECO5 ROM 或实体板验证 `RV32_ENTRY_OK`。串口出现该标记后若因 RTC 看门狗重启，仍以本次完整输出验收启动夹具。 [构建与烧录](../../../../docs/docs/build/arceos/build.md#16-esp32-p4-启动验证) · [ESP-IDF ROM 符号](https://github.com/espressif/esp-idf/blob/v5.5.2/components/esp_rom/esp32p4/ld/esp32p4.rom.eco5.ld)
+ESP32-P4-AP N16R32 rev 3.2 复用原厂 ESP-IDF 二级引导程序。它按 ESP-IDF 应用镜像约定加载 SRAM 并建立两个 Flash 映射段。用 `readelf -hlW` 核对 `_head` 位于 `0x4ff20000`，并核对 `.flash.appdesc` 和含只读数据的 `.text` 分别位于 `0x40000020` 与 `0x40002000`。 `esp32p4.ld` 复用通用链接片段，`build_support/esp32p4.rs` 在链接和设备树中共用 `0x4ff20000..0x4ffab000` 的 SRAM 边界。此区间要求引导程序配置的 L2 缓存至多为 128 KiB，并避开原厂引导程序的装载区。UART0 继承引导程序配置，由 `ArchConsoleOps` 分派到 ROM 输出函数。ESP-IDF 入口没有设备树参数，`primary_entry()` 选择内置设备树后复用通用内存图、设备树复制与主核切栈。 [构建与烧录](../../../../docs/docs/build/arceos/build.md#16-esp32-p4-启动验证) · [ESP-IDF ROM 符号](https://github.com/espressif/esp-idf/blob/v5.5.2/components/esp_rom/esp32p4/ld/esp32p4.rom.eco5.ld)
+
+原厂 `factory` 分区位于 `0x10000`，大小为 1 MiB。写入前按分区大小核对独立应用镜像。入口夹具以 `RV32_ENTRY_OK` 验收。完整运行时通过 `test-suit/arceos/rust/build-esp32p4.toml` 复用 Rust `std` 的互斥锁、定时休眠与 TLS 用例，要求三条通过记录及整批成功标记。主核启动栈为 32 KiB，运行时服务栈为 16 KiB，板测工作线程栈为 8 KiB。运行时复用 TLSF 管理片内 SRAM，调度器预留 32 个线程槽。esp-emu v1.6.0 缺少该 CLINT 窗口，定时中断由实板验收。
+
+P4 高性能核的 `mtvec` 固定为 CLIC 模式。早期和运行时入口按 64 字节对齐，`ax-cpu` 在分派前从 `mcause` 中提取中断标志和异常码，并为 `mret` 保留原始返回状态。`someboot` 屏蔽引导程序遗留的 CLIC 来源，将 CLINT 软件中断 3 和定时器中断 7 配置为经 `mtvec` 进入的电平中断。运行时通过 CLIC 字节寄存器启用本核对应来源。定时器事件依旧经通用 IRQ 路径唤醒休眠任务。 [ESP32-P4 技术参考手册 §2.9](https://www.espressif.com/sites/default/files/documentation/esp32-p4_technical_reference_manual_en.pdf)
+
+主核的 CLINT 寄存器窗口从 `0x20000000` 开始，计数器和比较器复用 RV32 的分字读取与写入顺序。启动时将计数器设为直接采样模式，按引导程序配置好的 ROM 微秒延时测量计数频率。电平定时器在恢复时先写入新比较值，再启用对应中断。接管 UART0 时解除引导程序的 RTC 看门狗启动超时并恢复写保护。运行时关机后主核进入 `wfi`，需要重新启动时通过 EN 复位。 [ESP32-P4 技术参考手册 §2.8–2.9 和 §19](https://www.espressif.com/sites/default/files/documentation/esp32-p4_technical_reference_manual_en.pdf)
 
 ## ArceOS RV32 单核 TLS
 

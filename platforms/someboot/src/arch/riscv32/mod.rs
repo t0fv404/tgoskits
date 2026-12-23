@@ -7,6 +7,8 @@
 #[cfg(any(feature = "efi", feature = "hv"))]
 compile_error!("the RV32 machine entry does not support EFI or virtualization");
 
+#[cfg(feature = "esp32p4")]
+mod clic;
 #[cfg(not(feature = "esp32p4"))]
 mod console;
 #[cfg(feature = "esp32p4")]
@@ -16,16 +18,23 @@ use esp32p4 as console;
 mod entry;
 pub(crate) mod trap;
 
-#[cfg(not(feature = "esp32p4"))]
-use crate::SystimerArch;
-use crate::boot_cell::BootCell;
+use crate::{SystimerArch, boot_cell::BootCell};
 
 const DEFAULT_TIMEBASE_FREQ: usize = 10_000_000;
 static TIMEBASE_FREQ: BootCell<usize> = BootCell::new(DEFAULT_TIMEBASE_FREQ);
 
 #[cfg(not(feature = "esp32p4"))]
 fn initialize_timebase() {
-    let frequency = crate::fdt::timebase_frequency().unwrap_or(DEFAULT_TIMEBASE_FREQ);
+    set_timebase_frequency(crate::fdt::timebase_frequency().unwrap_or(DEFAULT_TIMEBASE_FREQ));
+}
+
+#[cfg(feature = "esp32p4")]
+fn initialize_timebase() {
+    esp32p4::start_clint_counter();
+    set_timebase_frequency(esp32p4::clint_frequency());
+}
+
+fn set_timebase_frequency(frequency: usize) {
     // SAFETY: the primary initializes the clock before publishing boot state.
     unsafe { TIMEBASE_FREQ.update(|saved| *saved = frequency) };
 }
@@ -59,7 +68,7 @@ static CLINT_BASE: BootCell<usize> = BootCell::new(0);
 static CLINT_SIZE: BootCell<usize> = BootCell::new(0);
 
 #[cfg(not(feature = "esp32p4"))]
-fn initialize_clint() {
+fn clint_mapping() -> (usize, usize) {
     let fdt = crate::fdt::fdt_base().expect("RV32 boot requires an FDT");
     let node = fdt
         .all_nodes()
@@ -77,6 +86,21 @@ fn initialize_clint() {
         .size
         .and_then(|size| usize::try_from(size).ok())
         .expect("CLINT register size exceeds RV32");
+    (base, size)
+}
+
+#[cfg(feature = "esp32p4")]
+fn clint_mapping() -> (usize, usize) {
+    assert_eq!(
+        <Arch as crate::ArchTrait>::cpu_current_hartid(),
+        0,
+        "ESP32-P4 boot requires hart 0 for its self-CLINT mapping"
+    );
+    (esp32p4::CLINT_BASE, esp32p4::CLINT_SIZE)
+}
+
+fn initialize_clint() {
+    let (base, size) = clint_mapping();
     assert!(size >= CLINT_MTIME + 8, "CLINT register range is too small");
     assert!(base.is_multiple_of(4));
     base.checked_add(size)
@@ -87,6 +111,8 @@ fn initialize_clint() {
         CLINT_SIZE.update(|saved| *saved = size);
     };
     Arch::systimer_enable();
+    #[cfg(feature = "esp32p4")]
+    acknowledge_ipi();
 }
 
 fn clint_word(offset: usize) -> *mut u32 {
@@ -95,7 +121,7 @@ fn clint_word(offset: usize) -> *mut u32 {
     assert!(offset.is_multiple_of(4));
     assert!(
         offset.checked_add(4).is_some_and(|end| end <= *CLINT_SIZE),
-        "CLINT register offset exceeds its FDT mapping"
+        "CLINT register offset exceeds its mapping"
     );
     (base + offset) as *mut u32
 }
@@ -196,9 +222,18 @@ impl crate::ArchTrait for Arch {
         assert_eq!(val.addr, 0, "RV32 M-mode has no page table");
     }
     fn shutdown() -> ! {
+        #[cfg(feature = "esp32p4")]
+        {
+            ax_cpu::interrupt::disable_irqs();
+            trap::park()
+        }
+        #[cfg(not(feature = "esp32p4"))]
         finish(0x5555)
     }
     fn reset() -> ! {
+        #[cfg(feature = "esp32p4")]
+        esp32p4::reset();
+        #[cfg(not(feature = "esp32p4"))]
         finish(0x7777)
     }
     fn secondary_entry_fn_address() -> *const () {
@@ -232,28 +267,48 @@ impl crate::SystimerArch for Arch {
         crate::timer::CounterStability::Stable
     }
     fn systimer_irq_id() -> crate::irq::IrqId {
-        crate::irq::IrqId::new(7)
+        irq::systimer_irq()
     }
     fn systimer_enable() {
         Self::systimer_irq_disable();
         program_timer(u64::MAX);
     }
     fn systimer_irq_enable() {
+        #[cfg(feature = "esp32p4")]
+        clic::set_irq_enabled(Self::systimer_irq_id().raw(), true);
+        #[cfg(not(feature = "esp32p4"))]
         // SAFETY: the platform installs the timer handler before unmasking MTIE.
-        unsafe { core::arch::asm!("csrs mie, {}", in(reg) 1usize << 7, options(nostack)) };
+        unsafe {
+            core::arch::asm!("csrs mie, {}", in(reg) 1usize << 7, options(nostack))
+        };
     }
     fn systimer_irq_disable() {
+        #[cfg(feature = "esp32p4")]
+        clic::set_irq_enabled(Self::systimer_irq_id().raw(), false);
+        #[cfg(not(feature = "esp32p4"))]
         // SAFETY: this masks only the current hart's machine timer source.
-        unsafe { core::arch::asm!("csrc mie, {}", in(reg) 1usize << 7, options(nostack)) };
+        unsafe {
+            core::arch::asm!("csrc mie, {}", in(reg) 1usize << 7, options(nostack))
+        };
     }
     fn systimer_irq_is_enabled() -> bool {
-        let value: usize;
-        // SAFETY: M-mode may read the current hart's interrupt enable register.
-        unsafe { core::arch::asm!("csrr {}, mie", out(reg) value, options(nostack)) };
-        value & (1 << 7) != 0
+        #[cfg(feature = "esp32p4")]
+        {
+            clic::irq_enabled(Self::systimer_irq_id().raw())
+        }
+        #[cfg(not(feature = "esp32p4"))]
+        {
+            let value: usize;
+            // SAFETY: M-mode may read the current hart's interrupt enable register.
+            unsafe { core::arch::asm!("csrr {}, mie", out(reg) value, options(nostack)) };
+            value & (1 << 7) != 0
+        }
     }
     fn systimer_set_deadline(deadline: u64) {
-        program_timer(deadline.max(counter_ticks().saturating_add(1)));
+        program_timer(crate::timer::next_cpu_timer_deadline(
+            counter_ticks(),
+            deadline,
+        ));
     }
     fn systimer_requires_irq_quiesce() -> bool {
         false
@@ -262,11 +317,18 @@ impl crate::SystimerArch for Arch {
         Self::systimer_irq_disable();
         program_timer(u64::MAX);
     }
+    fn systimer_resume_oneshot(deadline_ticks: u64) {
+        crate::timer::resume_masked_level_oneshot(
+            || Self::systimer_set_deadline(deadline_ticks),
+            Self::systimer_irq_enable,
+        );
+    }
     fn systimer_ack() {
         program_timer(u64::MAX);
     }
 }
 
+#[cfg(not(feature = "esp32p4"))]
 fn finish(code: u32) -> ! {
     ax_cpu::interrupt::disable_irqs();
     // SAFETY: this backend is the QEMU virt machine, whose test finisher is
@@ -276,6 +338,9 @@ fn finish(code: u32) -> ! {
 }
 
 pub mod irq {
+    #[cfg(feature = "esp32p4")]
+    pub use super::clic::{irq_enabled, set_irq_enabled};
+
     pub fn systimer_irq() -> crate::irq::IrqId {
         crate::irq::IrqId::new(7)
     }

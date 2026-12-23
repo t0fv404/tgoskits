@@ -21,9 +21,15 @@ features = ["uspace"]
 name = "loongarch64-runtime"
 target = "loongarch64-unknown-none-softfloat"
 
+[[package.metadata.clippy.configurations]]
+name = "esp32p4-runtime"
+target = "riscv32imac-unknown-none-elf"
+features = ["esp32p4"]
+
 [features]
 efi = ["someboot/efi", "someboot/boot-resources"]
 efi-handoff = ["efi", "someboot/efi-handoff"]
+esp32p4 = ["someboot/esp32p4"]
 hv = ["paging", "someboot/hv"]
 paging = ["someboot/paging"]
 thead-mae = ["someboot/thead-mae"]

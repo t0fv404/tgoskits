@@ -1,9 +1,11 @@
-STACK_SIZE = 0x4000;
+STACK_SIZE = 0x8000;
 ${ld_defaults}
 VM_LOAD_ADDRESS = ${kernel_load_vaddr};
 
-/* ROM entry point from ESP-IDF v5.5.2 esp32p4.rom.eco5.ld. */
+/* ROM entry points from ESP-IDF v5.5.2 esp32p4.rom.eco5.ld. */
+PROVIDE(esp32p4_rom_delay_us = 0x4fc0003c);
 PROVIDE(esp32p4_rom_uart_tx_one_char = 0x4fc00058);
+PROVIDE(esp32p4_rom_software_reset = 0x4fc00094);
 
 OUTPUT_ARCH(riscv)
 ENTRY(_head)
@@ -15,12 +17,27 @@ SECTIONS {
     . = VM_LOAD_ADDRESS;
     .head.text : { KEEP(*(.head.text)) }
     . = ALIGN(PAGE_SIZE);
-${ld_rodata}
+    /* Anchor the common runtime registration sections in SRAM. */
+    .rodata : {
+        __someboot_resources_start = .;
+        KEEP(*(.someboot.resources))
+        __someboot_resources_end = .;
+    }
 ${ld_data}
     PROVIDE(__global_pointer$ = ADDR(.data) + 0x800);
 ${ld_bss}
-    . = 0x40010000;
-${ld_text}
+    /* Keep the executable and constants in one contiguous XIP segment. */
+    . = 0x40002000;
+    _stext = .;
+    .text : {
+        *(.text .text.* .init.text .fixup .gnu.warning)
+        _etext = .;
+        . = ALIGN(8);
+        _srodata = .;
+        *(.rodata .rodata.* .srodata .srodata.* .data.rel.ro*)
+        _erodata = .;
+        *(.eh_frame .eh_frame_hdr .gcc_except_table .gcc_except_table.*)
+    }
 ${ld_discard_dynamic}
 }
 

@@ -27,25 +27,31 @@ unsafe extern "C" {
 unsafe extern "C" fn _head() -> ! {
     naked_asm!(
         "csrci mstatus, 8",
-        "csrw mie, zero", // 关掉终端始能
+        ".if {trap_mode} == 0",
+        "csrw mie, zero",
+        ".endif",
         "csrw mscratch, zero", // No CPU area is bound at reset.
         ".option push",
         ".option norelax",
         "lla gp, __global_pointer$", // 建立 gp
         ".option pop",
         "lla t0, {early_trap}",
-        "csrw mtvec, t0", // 安装异常入口
+        "ori t0, t0, {trap_mode}",
+        "csrw mtvec, t0",
         "lla sp, __cpu0_stack_top", // 建立预留栈
         "mv tp, zero", // 没有线程局部状态
         "tail {primary_entry}",
         early_trap = sym trap::__someboot_riscv32_early_trap,
         primary_entry = sym primary_entry,
+        trap_mode = const ax_cpu::boot::MACHINE_TRAP_MODE,
     )
 }
 
 unsafe extern "C" fn primary_entry(_hart_id: usize, firmware_fdt: usize) -> ! {
     // SAFETY: _head establishes the exclusive boot context with a valid stack.
     unsafe { clear_bss() };
+    #[cfg(feature = "esp32p4")]
+    super::clic::init();
     // SAFETY: the boot hart owns the selected UART with IRQs masked.
     if let Err(reason) = unsafe { console::init() } {
         crate::console::report_initialization_failure(reason);
@@ -65,11 +71,8 @@ unsafe extern "C" fn primary_entry(_hart_id: usize, firmware_fdt: usize) -> ! {
         kernel_end: (&raw const __kernel_code_end as usize).into(),
         kernel_start_link: crate::consts::VM_LOAD_ADDRESS.into(),
     });
-    #[cfg(not(feature = "esp32p4"))]
-    {
-        super::initialize_timebase();
-        super::initialize_clint();
-    }
+    super::initialize_clint();
+    super::initialize_timebase();
     crate::prime_entry()
 }
 

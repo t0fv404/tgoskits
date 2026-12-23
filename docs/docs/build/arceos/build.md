@@ -80,30 +80,29 @@ cargo xtask arceos test qemu --arch riscv32 --test-group rust --test-case genera
 
 ### 1.6 ESP32-P4 启动验证
 
-ESP32-P4 rev 3.x 使用 `arceos-rv32boot` 验证启动交接、UART0 和内存布局。ESP-IDF 二级引导程序把入口装入片内 RAM，将代码映射到 Flash，再跳到 someboot 的 `_head`。板卡构建通过 `build_support/esp32p4.rs` 的 `write_fdt()` 生成设备树，声明 `0x4ff80000..0x4ffab000` 的片内 RAM 范围。someboot 复用该设备树初始化内存图、分配每核区域并切换到主核栈。
+ESP32-P4-AP N16R32（实测芯片 rev 3.2）可以用同一应用镜像启动 ArceOS 并执行 Rust `std` 测试。原厂 ESP-IDF 二级引导程序把 `_head` 装入 `0x4ff20000`，并映射 Flash 中的代码和只读数据。`build_support/esp32p4.rs` 为该引导程序生成声明 `0x4ff20000..0x4ffab000` 的设备树。这个范围依赖引导程序预留的 L2 缓存和装载区。换板或更换引导程序时，先核对其 SRAM 布局与应用分区。
 
-使用 espflash 4.7.0 的 ESP32-P4 rev 3 DIO 引导程序。先连接开发板的 USB Serial/JTAG 或 USB 转串口下载接口，用 `board-info` 确认芯片版本和 Flash 容量。必要时按住 BOOT、短按 RESET，再松开 BOOT 进入下载模式。烧录会更新 Flash 上的引导程序、分区表和应用。
+先确认下载口。`PORT` 对应 ESP32-P4-AP 板载 USB-UART 转接器的设备名。自动进入下载模式失败时，按住 BOOT，短按 EN，松开 EN 后再松开 BOOT。以下命令使用原厂分区表中位于 `0x10000`、大小为 1 MiB 的 `factory` 分区。已有应用需要保留时先备份该分区。
 
 ```bash
-PORT=/dev/ttyACM0  # 换成开发板下载接口对应的设备
+PORT=/dev/ttyUSB0
 espflash board-info --port "$PORT"
-cargo xtask arceos build --config apps/arceos/rv32boot/build-esp32p4.toml
-cp target/riscv32imac-unknown-none-elf/release/arceos-rv32boot target/esp32p4-rv32boot.elf
-espflash flash --chip esp32p4 --min-chip-rev 3.0 --flash-mode dio \
-  --port "$PORT" target/esp32p4-rv32boot.elf
+cargo xtask arceos build --config test-suit/arceos/rust/build-esp32p4.toml
+mkdir -p target/p4-flash
+cp target/riscv32imac-unknown-linux-musl/release/arceos-test-suit \
+  target/p4-flash/arceos-tests.elf
+espflash save-image --chip esp32p4 --min-chip-rev 3.0 \
+  --flash-mode dio --flash-freq 80mhz --flash-size 16mb \
+  target/p4-flash/arceos-tests.elf target/p4-flash/arceos-tests.bin
+test "$(stat -c %s target/p4-flash/arceos-tests.bin)" -le 1048576 && \
+  espflash write-bin --chip esp32p4 --port "$PORT" --baud 460800 \
+    0x10000 target/p4-flash/arceos-tests.bin
+espflash monitor --port "$PORT" --monitor-baud 115200
 ```
 
-烧录后用 115200 baud 监听 UART0。若下载口就是 USB 转 UART0，可在 `espflash flash` 时加 `--monitor --monitor-baud 115200`。ESP32-P4-Function-EV-Board v1.52 用 USB Serial/JTAG 下载时，可另接 3.3 V USB-UART，把接收端接到板子的 U0TXD（GPIO37），并共地。打开串口后短按 RESET 可以重新观察完整启动日志。 [ESP32-P4-Function-EV-Board 用户手册](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32p4/esp32-p4-function-ev-board/user_guide.html)
+`save-image` 默认生成独立应用镜像，写入地址是应用分区的起点。打开串口后短按 EN 可重新执行用例。复用的 Rust runner 依次验证 `task-mutex`（互斥锁竞争和唤醒）、`task-sleep`（定时休眠）和 `task-tls`（线程局部值隔离和退出析构）。三项均应输出 `ARCEOS_TEST_END ... status=pass`，最后输出 `ArceOS test suite run OK!`。运行时使用单 HP hart、M 模式、CLINT 和 CLIC，分配器使用片内 SRAM。 [板卡构建配置](../../../../test-suit/arceos/rust/build-esp32p4.toml) · [espflash 4.7.0](https://github.com/esp-rs/espflash/releases/tag/v4.7.0)
 
-用官方 esp-emu v1.6.0 可以先验证同一个 ELF 的 ROM、二级引导和串口路径。espflash 用 ELF 的 `.flash.appdesc` 节和 XIP 地址生成标准 ESP 应用镜像。
-
-```bash
-espflash save-image --chip esp32p4 --min-chip-rev 3.0 --flash-mode dio --merge \
-  target/esp32p4-rv32boot.elf target/esp32p4-rv32boot.bin
-esp-emu --chip esp32p4 --firmware target/esp32p4-rv32boot.bin
-```
-
-串口应先打印 `RV32: someboot primary entry`，再打印 `KImg`、`Rsv`、`PerCPU` 和 `Free` 内存区间，最终输出 `RV32_ENTRY_OK`。测试结束后主核停在 `wfi`，引导程序留下的 RTC 看门狗可能让测试重复启动。该配置的验收范围是启动、早期串口和片内 RAM，P4 定时器、CLIC 和完整 ArceOS 运行时需要后续接入。 [espflash 4.7.0](https://github.com/esp-rs/espflash/releases/tag/v4.7.0) · [esp-emu v1.6.0](https://github.com/espressif/esp-emulator/releases/tag/v1.6.0)
+只验证启动交接、UART0 输出和内存布局时，可用 `apps/arceos/rv32boot/build-esp32p4.toml` 构建 `arceos-rv32boot`，按同样的应用镜像流程烧录。串口应输出 `RV32_ENTRY_OK`。完成后处理器在 `wfi` 等待，通过 EN 复位。
 
 ## 2. C 应用构建
 

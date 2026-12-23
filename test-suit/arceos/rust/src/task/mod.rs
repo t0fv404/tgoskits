@@ -43,3 +43,18 @@ pub mod yield_now;
 
 #[cfg(feature = "task-executor")]
 pub mod executor;
+
+#[cfg(any(feature = "task-mutex", feature = "task-tls"))]
+fn spawn<F, T>(run: F) -> std::thread::JoinHandle<T>
+where
+    F: FnOnce() -> T + Send + 'static,
+    T: Send + 'static,
+{
+    #[cfg(all(target_arch = "riscv32", feature = "esp32p4"))]
+    return std::thread::Builder::new()
+        .stack_size(8 * 1024)
+        .spawn(run)
+        .expect("create test thread");
+    #[cfg(not(all(target_arch = "riscv32", feature = "esp32p4")))]
+    std::thread::spawn(run)
+}

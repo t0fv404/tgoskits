@@ -1,9 +1,8 @@
 mod futex;
 
-use std::{
-    sync::{Arc, Barrier, Condvar, Mutex, TryLockError, mpsc},
-    thread,
-};
+use std::sync::{Arc, Barrier, Condvar, Mutex, TryLockError, mpsc};
+
+use super::spawn;
 
 const WORKERS: usize = 8;
 const ITERATIONS: usize = 256;
@@ -24,7 +23,7 @@ fn contended_workers_make_progress() {
     for _ in 0..WORKERS {
         let value = Arc::clone(&value);
         let started = Arc::clone(&started);
-        workers.push(thread::spawn(move || {
+        workers.push(spawn(move || {
             started.wait();
             for _ in 0..ITERATIONS {
                 *value.lock().unwrap() += 1;
@@ -42,7 +41,7 @@ fn unlock_wakes_a_waiting_task() {
     let mut holder = value.lock().unwrap();
     let (started, waiting) = mpsc::channel();
     let waiter_value = Arc::clone(&value);
-    let waiter = thread::spawn(move || {
+    let waiter = spawn(move || {
         assert!(matches!(
             waiter_value.try_lock(),
             Err(TryLockError::WouldBlock)
@@ -62,7 +61,7 @@ fn unlock_wakes_a_waiting_task() {
 fn condvar_publishes_the_predicate() {
     let shared = Arc::new((Mutex::new(None), Condvar::new()));
     let consumer_shared = Arc::clone(&shared);
-    let consumer = thread::spawn(move || {
+    let consumer = spawn(move || {
         let (value, ready) = &*consumer_shared;
         let mut guard = ready
             .wait_while(value.lock().unwrap(), |value| value.is_none())

@@ -180,10 +180,10 @@ impl Build {
         println!("cargo::rustc-cfg=riscv32_flat");
         #[cfg(feature = "esp32p4")]
         let (base, layout) = {
-            assert_eq!(
-                target_os.as_deref(),
-                Ok("none"),
-                "use the bare ESP32-P4 boot profile"
+            assert!(
+                target_os.as_deref() == Ok("none")
+                    || (target_os.as_deref() == Ok("linux") && target_env.as_deref() == Ok("musl")),
+                "use the ESP32-P4 bare or ArceOS musl boot profile"
             );
             esp32p4::write_fdt(&self.out_dir);
             (u64::from(esp32p4::RAM_START), LinkerArch::Esp32p4)

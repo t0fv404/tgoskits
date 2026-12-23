@@ -50,7 +50,7 @@ hv = ["paging"]
 paging = []
 # Enable the RV32 boot backend when built for a bare-metal RV32 target.
 riscv32 = []
-esp32p4 = ["riscv32", "dep:fdt-edit"]
+esp32p4 = ["riscv32", "ax-cpu/riscv32-clic", "dep:fdt-edit"]
 thead-mae = ["ax-cpu/riscv-thead-mae"]
 tls = []
 # Enable userspace support without kernel TLS, including when `tls` is enabled.

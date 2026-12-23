@@ -26,6 +26,7 @@ uspace = ["context", "exception-table", "dep:bytemuck"]
 riscv-thead-mae = []
 riscv-sstc = []
 riscv32-boot = []
+riscv32-clic = ["riscv32-boot"]
 
 [dependencies]
 thiserror = { workspace = true, optional = true }
@@ -78,6 +79,11 @@ features = ["riscv32-boot", "context"]
 name = "riscv32-runtime-tls"
 target = "riscv32imac-unknown-none-elf"
 features = ["riscv32-boot", "tls"]
+
+[[package.metadata.clippy.configurations]]
+name = "riscv32-clic-runtime"
+target = "riscv32imac-unknown-none-elf"
+features = ["riscv32-clic", "context"]
 
 [target.'cfg(not(target_arch = "riscv32"))'.dependencies]
 page-table-generic.workspace = true

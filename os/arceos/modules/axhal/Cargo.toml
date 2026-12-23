@@ -18,6 +18,7 @@ fp-simd = [
 ]
 riscv-thead-mae = ["ax-cpu/riscv-thead-mae"]
 rtc = ["axplat-dyn/rtc"]
+esp32p4 = ["axplat-dyn/esp32p4", "ax-cpu/riscv32-clic"]
 efi = ["axplat-dyn/efi"]
 efi-handoff = ["axplat-dyn/efi-handoff"]
 paging = [

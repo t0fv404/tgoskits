@@ -7,6 +7,8 @@ use std::{
     thread,
 };
 
+use super::spawn;
+
 #[derive(Debug, PartialEq)]
 struct Values {
     boolean: bool,
@@ -49,7 +51,7 @@ pub fn run() -> crate::TestResult {
     let mut workers = Vec::new();
     for i in 1..=10 {
         let drops = Arc::clone(&drops);
-        workers.push(thread::spawn(move || {
+        workers.push(spawn(move || {
             VALUES.with_borrow(|values| assert_eq!(*values, Values::initial()));
             DROP_PROBE.with_borrow_mut(|slot| *slot = Some(DropProbe(drops)));
             VALUES.with_borrow_mut(|values| {

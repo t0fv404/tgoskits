@@ -1,0 +1,12 @@
+package = "arceos-test-suit"
+target = "riscv32imac-unknown-none-elf"
+max_cpu_num = 1
+log = "Info"
+features = ["task-mutex", "task-sleep", "task-tls", "esp32p4"]
+
+[runtime]
+task_stack_size = 0x4000
+scheduler_tick_ms = 10
+
+[env]
+CARGO_PROFILE_RELEASE_OPT_LEVEL = "z"

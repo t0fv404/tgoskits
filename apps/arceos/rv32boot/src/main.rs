@@ -56,21 +56,13 @@ fn app_main(cpu_idx: usize, fdt: usize) -> ! {
 }
 
 fn check_entry(cpu_idx: usize, fdt: usize, map: &[MemoryDescriptor]) -> Result<(), &'static str> {
-    let (observed_hart, status, mie, sp, gp, expected_gp): (
-        usize,
-        usize,
-        usize,
-        usize,
-        usize,
-        usize,
-    );
+    let (observed_hart, status, sp, gp, expected_gp): (usize, usize, usize, usize, usize);
     // SAFETY: this fixture is entered in M-mode with a live stack; reads do not
     // modify the CPU state. Disable relaxation for the independent GP check.
     unsafe {
         asm!(
             "csrr {hart}, mhartid",
             "csrr {status}, mstatus",
-            "csrr {mie}, mie",
             "mv {sp}, sp",
             "mv {gp}, gp",
             ".option push",
@@ -79,7 +71,6 @@ fn check_entry(cpu_idx: usize, fdt: usize, map: &[MemoryDescriptor]) -> Result<(
             ".option pop",
             hart = out(reg) observed_hart,
             status = out(reg) status,
-            mie = out(reg) mie,
             sp = out(reg) sp,
             gp = out(reg) gp,
             expected_gp = out(reg) expected_gp,
@@ -89,7 +80,7 @@ fn check_entry(cpu_idx: usize, fdt: usize, map: &[MemoryDescriptor]) -> Result<(
     if gp != expected_gp {
         return Err("invalid global pointer");
     }
-    if cpu_idx != 0 || status & (1 << 3) != 0 || mie != 0 {
+    if cpu_idx != 0 || status & (1 << 3) != 0 || !local_irqs_masked() {
         return Err("unexpected logical CPU or machine IRQ state");
     }
     // SAFETY: only this hart accesses the aligned BSS probe after the entry.
@@ -107,6 +98,22 @@ fn check_entry(cpu_idx: usize, fdt: usize, map: &[MemoryDescriptor]) -> Result<(
     }
     check_saved_fdt(observed_hart, fdt, area, map)?;
     check_memory_map(map)
+}
+
+#[cfg(not(feature = "esp32p4"))]
+fn local_irqs_masked() -> bool {
+    let mie: usize;
+    // SAFETY: this fixture runs in machine mode and only reads the CSR.
+    unsafe { asm!("csrr {mie}, mie", mie = out(reg) mie, options(nomem, nostack)) };
+    mie == 0
+}
+
+#[cfg(feature = "esp32p4")]
+fn local_irqs_masked() -> bool {
+    use someboot::riscv32::irq::{irq_enabled, systimer_irq};
+
+    const MACHINE_SOFTWARE_IRQ: usize = 3;
+    !irq_enabled(MACHINE_SOFTWARE_IRQ) && !irq_enabled(systimer_irq().raw())
 }
 
 fn check_saved_fdt(

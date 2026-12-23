@@ -6,6 +6,7 @@ publish = false
 
 [features]
 board-cpu-tests = ["task-runtime", "dep:cpu-tests"]
+esp32p4 = ["ax-std/esp32p4"]
 default = []
 # Every kernel test reaches ax-std through this feature, so it owns the ArceOS
 # baseline instead of relying on axbuild to add it for the selected test case.

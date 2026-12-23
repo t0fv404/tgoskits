@@ -2,15 +2,14 @@ use std::{fs, path::Path};
 
 use fdt_edit::{Fdt, Node, Property};
 
-// ESP32-P4 rev 3, outside the largest L2 cache split and below the bundled
-// espflash 4.7.0 DIO bootloader's lowest load address, 0x4ffab2c0.
-pub(super) const RAM_START: u32 = 0x4ff8_0000;
+// The ESP32-P4-AP factory bootloader has at most 128 KiB assigned to L2
+// cache and loads application RAM segments from this address.
+pub(super) const RAM_START: u32 = 0x4ff2_0000;
 const RAM_END: u32 = 0x4ffa_b000;
 
 pub(super) fn check_ram_limit(script: String) -> String {
     format!(
-        "{script}\nASSERT(__kernel_code_end <= {RAM_END:#x}, \"ESP32-P4 image exceeds boot \
-         SRAM\")\n"
+        "{script}\nASSERT(__bss_stop <= {RAM_END:#x}, \"ESP32-P4 RAM image exceeds boot SRAM\")\n"
     )
 }
 

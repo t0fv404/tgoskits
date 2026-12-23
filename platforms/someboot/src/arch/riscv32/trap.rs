@@ -11,13 +11,13 @@ pub(crate) fn park() -> ! {
     }
 }
 
-// 调试用
 global_asm!(
     r#".pushsection .text.__someboot_riscv32_early_trap, "ax""#,
-    ".balign 4",
+    ".balign {alignment}",
     ".global __someboot_riscv32_early_trap",
     "__someboot_riscv32_early_trap:",
     "2: wfi",
     "j 2b",
     ".popsection",
+    alignment = const ax_cpu::boot::MACHINE_TRAP_ALIGNMENT,
 );

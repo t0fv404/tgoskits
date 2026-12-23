@@ -2,7 +2,10 @@
 
 pub use crate::{
     runtime::service::{
-        ktimer::start_current_ktimer_service, reclaim::start_deferred_task_work_service,
+        ktimer::{start_current_ktimer_service, start_current_ktimer_service_with_stack_size},
+        reclaim::{
+            start_deferred_task_work_service, start_deferred_task_work_service_with_stack_size,
+        },
     },
     thread::{
         current::park::{
