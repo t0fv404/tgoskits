@@ -19,7 +19,7 @@ fn runtime_smoke() {
         time::Duration,
     };
 
-    use ax_runtime::task::thread::current;
+    use ax_std::{thread, time::Instant};
 
     #[cfg(target_arch = "riscv32")]
     check_machine_breakpoint();
@@ -29,43 +29,52 @@ fn runtime_smoke() {
     static PHASE: AtomicUsize = AtomicUsize::new(0);
     static PEER_RAN: AtomicUsize = AtomicUsize::new(0);
     static BUSY_STARTED: AtomicUsize = AtomicUsize::new(0);
-    let busy = ax_runtime::thread::builder("preempt-busy".into())
+    let busy = thread::Builder::new()
+        .name("preempt-busy".into())
         .spawn(|| {
             BUSY_STARTED.store(1, Ordering::Release);
-            let deadline = ax_runtime::hal::time::monotonic_time_nanos() + 1_000_000_000;
+            let start = Instant::now();
             while PEER_RAN.load(Ordering::Acquire) == 0 {
                 assert!(
-                    ax_runtime::hal::time::monotonic_time_nanos() < deadline,
+                    start.elapsed() < Duration::from_secs(1),
                     "timer preemption failed to schedule the peer"
                 );
                 core::hint::spin_loop();
             }
         })
         .expect("busy worker creation failed");
-    let peer = ax_runtime::thread::builder("preempt-peer".into())
+    let peer = thread::Builder::new()
+        .name("preempt-peer".into())
         .spawn(|| {
             while BUSY_STARTED.load(Ordering::Acquire) == 0 {
-                current::yield_current_cpu().expect("peer startup yield failed");
+                thread::yield_now();
             }
             PEER_RAN.store(1, Ordering::Release);
         })
         .expect("peer creation failed");
-    assert_eq!(busy.join().expect("busy worker join failed"), 0);
-    assert_eq!(peer.join().expect("peer join failed"), 0);
-    let start = ax_runtime::hal::time::monotonic_time_nanos();
-    let worker = ax_runtime::thread::builder("runtime-smoke".into())
+    busy.join().expect("busy worker join failed");
+    peer.join().expect("peer join failed");
+    let worker = thread::Builder::new()
+        .name("runtime-smoke".into())
         .spawn(|| {
             assert_eq!(PHASE.swap(1, Ordering::AcqRel), 0);
-            current::yield_current_cpu().expect("worker yield failed");
-            current::sleep(Duration::from_millis(20));
+            thread::yield_now();
+            let sleep_time = Duration::from_millis(20);
+            let start = Instant::now();
+            thread::sleep(sleep_time);
+            assert!(start.elapsed() >= sleep_time);
             assert_eq!(PHASE.swap(2, Ordering::AcqRel), 1);
+            ax_std::vec![17, 23, 42]
         })
         .expect("worker creation failed");
-    assert_eq!(worker.join().expect("worker join failed"), 0);
+    assert_eq!(worker.join().expect("worker join failed"), [17, 23, 42]);
     assert_eq!(PHASE.load(Ordering::Acquire), 2);
-    assert!(ax_runtime::hal::time::monotonic_time_nanos() - start >= 20_000_000);
-    ax_api::stdio::ax_console_write_bytes(b"ARCEOS_RUNTIME_SMOKE_OK\n")
-        .expect("console write failed");
+    use ax_std::io::Write;
+    let message = b"ARCEOS_RUNTIME_SMOKE_OK\n";
+    let written = ax_std::io::stdout()
+        .write(message)
+        .expect("std console write failed");
+    assert_eq!(written, message.len());
 }
 
 #[cfg(all(feature = "runtime-smoke", target_arch = "riscv32"))]

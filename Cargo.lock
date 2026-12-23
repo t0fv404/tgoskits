@@ -336,6 +336,7 @@ dependencies = [
  "ax-api",
  "ax-plat",
  "ax-runtime",
+ "ax-std",
 ]
 
 [[package]]

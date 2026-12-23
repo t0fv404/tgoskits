@@ -6,13 +6,14 @@ publish = false
 
 [features]
 paging = ["ax-runtime/paging"]
-runtime-smoke = []
+runtime-smoke = ["dep:ax-std"]
 
 [dependencies]
 ax-alloc.workspace = true
 ax-api.workspace = true
 ax-plat.workspace = true
 ax-runtime.workspace = true
+ax-std = { workspace = true, optional = true, features = ["alloc"] }
 
 [[package.metadata.clippy.configurations]]
 name = "riscv64-freestanding"

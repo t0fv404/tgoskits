@@ -130,11 +130,15 @@ typedef struct {{
         // constants and layouts while cross-compiling. Clang target triples
         // do not encode the RISC-V ISA extension suffix used by Rust targets.
         let llvm_target = target.strip_suffix("-softfloat").unwrap_or(&target);
-        let llvm_target = if let Some(suffix) = llvm_target.strip_prefix("riscv64gc-") {
-            format!("riscv64-{suffix}")
-        } else {
-            llvm_target.to_owned()
-        };
+        let llvm_target = llvm_target
+            .strip_prefix("riscv32imac-")
+            .map(|suffix| format!("riscv32-{suffix}"))
+            .or_else(|| {
+                llvm_target
+                    .strip_prefix("riscv64gc-")
+                    .map(|suffix| format!("riscv64-{suffix}"))
+            })
+            .unwrap_or_else(|| llvm_target.to_owned());
         builder = builder.clang_arg(format!("--target={llvm_target}"));
 
         for ty in allow_types {
