@@ -20,14 +20,31 @@ pub fn read_tp() -> usize {
     value
 }
 
-/// Installs the permanent CPU-area pointer in `tp`.
+/// Reads the CPU-owned machine scratch register.
+#[cfg(kernel_tls)]
+pub fn read_mscratch() -> usize {
+    riscv::register::mscratch::read()
+}
+
+/// Installs the permanent CPU-area pointer in the machine scratch register.
 ///
 /// # Safety
-/// The pointer must name the selected area's initialized permanent boot
-/// context, and the area must stay mapped until shutdown.
+/// The pointer must name the initialized permanent CPU area and remain mapped
+/// while M-mode traps can execute.
+#[cfg(kernel_tls)]
+pub unsafe fn write_mscratch(value: usize) {
+    // SAFETY: the caller owns offline CPU initialization with machine IRQs masked.
+    unsafe { riscv::register::mscratch::write(value) };
+}
+
+/// Installs the raw `tp` register.
+///
+/// # Safety
+/// The caller must own the register transition and retain the initialized
+/// CPU area or task TLS allocation required by the selected image.
 pub unsafe fn write_tp(value: usize) {
-    // SAFETY: the caller owns the initial CPU-local register binding.
-    unsafe { core::arch::asm!("mv tp, {}", in(reg) value, options(nomem, nostack)) };
+    // SAFETY: the caller owns the register transition and its referenced state.
+    unsafe { core::arch::asm!("mv tp, {}", in(reg) value, options(nostack)) };
 }
 
 #[path = "../riscv/registers.rs"]

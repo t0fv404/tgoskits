@@ -734,6 +734,12 @@ SMP 的 `task-stack-guard-page` 保留跨核创建与迁移，但按 QEMU profil
 本地 IRQ，使普通 worker/IRQ 不能与紧急接管竞争；同步 page fault 仍可发生。
 紧急输出允许有界接管失败，不能靠增加重试预算、睡眠或放宽正则稳定该用例。
 
+## ArceOS RV32 单核 TLS
+
+启用内核 TLS 时，`mscratch` 保存已初始化且保留至关机的 CPU area 地址，`tp` 保存当前任务的 TLS 地址。`cpu-local` 仍通过 CPU area 的 runtime anchor 取得当前任务。M 模式只接收内核态陷阱，沿被中断任务的栈保存和恢复 `tp`，全程保持 `mscratch`。调度器在中断关闭的切换尾部使用共享 RISC-V `TaskContext` 切换 `tp`。关闭 TLS 的镜像仍使用 `tp` 定位 CPU area。
+
+`someboot` 保留相邻的 `.tdata` 与 `.tbss`，链接器为它们生成 `PT_TLS`。`ax-runtime` 在分配器可用后安装临时启动 TLS，再由调度器管理启动任务、空闲任务和新建任务的 TLS 分配与回收。启动 TLS 分配失败时停止启动。排查时先用 `readelf -lSW` 核对模板，再运行 `apps/arceos/bare-hello` 的 RV32 QEMU 配置。成功标记要求各线程的初始值和零初始化正确，并在定时抢占及休眠切换后保留各自的数据。`rv32boot` 继续验证无线程局部存储的启动路径。
+
 UART GSI 不在 PCH 覆盖范围时，继续核对真实 MADT 的 LIOPIC，而不是套用 PCH
 输入编号或猜 CPU 线。Linux LoongArch 的 GSI 16 起对应 LIO 本地输入，仍须受
 32 输入边界与固件 cascade map 覆盖约束；CPU 父线来自命中位图的 cascade。

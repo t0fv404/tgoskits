@@ -70,6 +70,7 @@ fn renders_common_symbols_for_all_arches() {
         LinkerArch::Aarch64,
         LinkerArch::Loongarch64,
         LinkerArch::X86_64,
+        LinkerArch::Riscv32,
         LinkerArch::Riscv64,
     ] {
         let script = render_linker_script(arch, CONFIG);
@@ -136,6 +137,7 @@ fn omits_tls_program_header_and_sections_when_kernel_tls_is_disabled() {
         LinkerArch::Aarch64,
         LinkerArch::Loongarch64,
         LinkerArch::X86_64,
+        LinkerArch::Riscv32,
         LinkerArch::Riscv64,
     ] {
         let script = render_linker_script(arch, NO_TLS_CONFIG);
@@ -154,6 +156,7 @@ fn preserves_tls_sections_when_kernel_tls_is_enabled() {
         LinkerArch::Aarch64,
         LinkerArch::Loongarch64,
         LinkerArch::X86_64,
+        LinkerArch::Riscv32,
         LinkerArch::Riscv64,
     ] {
         let script = render_linker_script(arch, CONFIG);
@@ -186,13 +189,15 @@ fn loongarch_bss_sections_leave_the_tls_program_header() {
 
 #[test]
 fn riscv_dynamic_metadata_does_not_split_the_tls_template() {
-    let script = render_linker_script(LinkerArch::Riscv64, CONFIG);
-    let dynamic = script.find("    .dynamic :").expect("RISC-V .dynamic");
-    let got = script.find("    .got :").expect("RISC-V .got");
-    let tdata = script.find("    .tdata :").expect("RISC-V .tdata");
-    let tbss = script.find("    .tbss :").expect("RISC-V .tbss");
+    for arch in [LinkerArch::Riscv32, LinkerArch::Riscv64] {
+        let script = render_linker_script(arch, CONFIG);
+        let dynamic = script.find("    .dynamic :").expect("RISC-V .dynamic");
+        let got = script.find("    .got :").expect("RISC-V .got");
+        let tdata = script.find("    .tdata :").expect("RISC-V .tdata");
+        let tbss = script.find("    .tbss :").expect("RISC-V .tbss");
 
-    assert!(dynamic < tdata);
-    assert!(got < tdata);
-    assert!(tdata < tbss);
+        assert!(dynamic < tdata);
+        assert!(got < tdata);
+        assert!(tdata < tbss);
+    }
 }

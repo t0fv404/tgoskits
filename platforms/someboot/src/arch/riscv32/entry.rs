@@ -27,6 +27,7 @@ unsafe extern "C" fn _head() -> ! {
     naked_asm!(
         "csrci mstatus, 8",
         "csrw mie, zero", // 关掉终端始能
+        "csrw mscratch, zero", // No CPU area is bound at reset.
         ".option push",
         ".option norelax",
         "lla gp, __global_pointer$", // 建立 gp

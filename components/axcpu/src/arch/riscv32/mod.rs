@@ -23,10 +23,5 @@ pub(crate) mod context;
 pub(crate) mod timer;
 pub(crate) mod trap;
 
-#[cfg(any(
-    feature = "tls",
-    feature = "uspace",
-    feature = "fp-simd",
-    feature = "virtualization"
-))]
+#[cfg(any(feature = "uspace", feature = "fp-simd", feature = "virtualization"))]
 compile_error!("RV32 M-mode currently supports integer kernel contexts only");

@@ -4,8 +4,8 @@
 //! reserved primary stack with machine interrupts masked, after boot allocation
 //! and before CPU-local initialization.
 
-#[cfg(any(feature = "efi", feature = "hv", feature = "tls"))]
-compile_error!("the RV32 machine entry does not support EFI, virtualization or kernel TLS");
+#[cfg(any(feature = "efi", feature = "hv"))]
+compile_error!("the RV32 machine entry does not support EFI or virtualization");
 
 mod console;
 mod entry;

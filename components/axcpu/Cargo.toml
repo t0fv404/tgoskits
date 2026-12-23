@@ -71,5 +71,10 @@ name = "riscv32-runtime"
 target = "riscv32imac-unknown-none-elf"
 features = ["riscv32-boot", "context"]
 
+[[package.metadata.clippy.configurations]]
+name = "riscv32-runtime-tls"
+target = "riscv32imac-unknown-none-elf"
+features = ["riscv32-boot", "tls"]
+
 [target.'cfg(not(target_arch = "riscv32"))'.dependencies]
 page-table-generic.workspace = true

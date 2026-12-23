@@ -11,13 +11,12 @@
         feature = "efi-handoff",
         feature = "fp-simd",
         feature = "paging",
-        feature = "tls",
         feature = "uspace",
         feature = "hv",
         feature = "thead-mae",
     )
 ))]
-compile_error!("RV32 currently supports a single-hart integer runtime without paging or TLS");
+compile_error!("RV32 currently supports a single-hart integer runtime without paging");
 
 mod boot;
 

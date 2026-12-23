@@ -1,5 +1,6 @@
 #![no_std]
 #![no_main]
+#![cfg_attr(feature = "tls-smoke", feature(thread_local))]
 
 use ax_runtime as _;
 
@@ -29,7 +30,11 @@ fn runtime_smoke() {
     static PHASE: AtomicUsize = AtomicUsize::new(0);
     static PEER_RAN: AtomicUsize = AtomicUsize::new(0);
     static BUSY_STARTED: AtomicUsize = AtomicUsize::new(0);
+    #[cfg(feature = "tls-smoke")]
+    tls::initialize(11);
     extern "C" fn wait_for_preemption() {
+        #[cfg(feature = "tls-smoke")]
+        tls::initialize(17);
         BUSY_STARTED.store(1, Ordering::Release);
         let start = Instant::now();
         while PEER_RAN.load(Ordering::Acquire) == 0 {
@@ -39,6 +44,8 @@ fn runtime_smoke() {
             );
             core::hint::spin_loop();
         }
+        #[cfg(feature = "tls-smoke")]
+        tls::check(17);
     }
     let busy = thread::Builder::new()
         .name("preempt-busy".into())
@@ -52,10 +59,14 @@ fn runtime_smoke() {
     let peer = thread::Builder::new()
         .name("preempt-peer".into())
         .spawn(|| {
+            #[cfg(feature = "tls-smoke")]
+            tls::initialize(23);
             while BUSY_STARTED.load(Ordering::Acquire) == 0 {
                 thread::yield_now();
             }
             PEER_RAN.store(1, Ordering::Release);
+            #[cfg(feature = "tls-smoke")]
+            tls::check(23);
         })
         .expect("peer creation failed");
     busy.join().expect("busy worker join failed");
@@ -63,6 +74,8 @@ fn runtime_smoke() {
     let worker = thread::Builder::new()
         .name("runtime-smoke".into())
         .spawn(|| {
+            #[cfg(feature = "tls-smoke")]
+            tls::initialize(31);
             assert_eq!(PHASE.swap(1, Ordering::AcqRel), 0);
             #[cfg(target_arch = "riscv32")]
             assert!(context_preserved(yield_worker));
@@ -72,18 +85,42 @@ fn runtime_smoke() {
             let start = Instant::now();
             thread::sleep(sleep_time);
             assert!(start.elapsed() >= sleep_time);
+            #[cfg(feature = "tls-smoke")]
+            tls::check(31);
             assert_eq!(PHASE.swap(2, Ordering::AcqRel), 1);
             ax_std::vec![17, 23, 42]
         })
         .expect("worker creation failed");
     assert_eq!(worker.join().expect("worker join failed"), [17, 23, 42]);
     assert_eq!(PHASE.load(Ordering::Acquire), 2);
+    #[cfg(feature = "tls-smoke")]
+    tls::check(11);
     use ax_std::io::Write;
     let message = b"ARCEOS_RUNTIME_SMOKE_OK\n";
     let written = ax_std::io::stdout()
         .write(message)
         .expect("std console write failed");
     assert_eq!(written, message.len());
+}
+
+#[cfg(feature = "tls-smoke")]
+mod tls {
+    use core::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+
+    #[thread_local]
+    static INITIALIZED: AtomicUsize = AtomicUsize::new(5);
+    #[thread_local]
+    static ZEROED: AtomicUsize = AtomicUsize::new(0);
+
+    pub(super) fn initialize(value: usize) {
+        assert_eq!(INITIALIZED.swap(value, Relaxed), 5);
+        assert_eq!(ZEROED.swap(value + 1, Relaxed), 0);
+    }
+
+    pub(super) fn check(value: usize) {
+        assert_eq!(INITIALIZED.load(Relaxed), value);
+        assert_eq!(ZEROED.load(Relaxed), value + 1);
+    }
 }
 
 #[cfg(all(feature = "runtime-smoke", target_arch = "riscv32"))]
