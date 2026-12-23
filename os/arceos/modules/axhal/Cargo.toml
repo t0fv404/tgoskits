@@ -46,7 +46,7 @@ default = []
 ipi = []
 
 [dependencies]
-portable-atomic.workspace = true
+kernutil.workspace = true
 axbacktrace.workspace = true
 ax-alloc = { workspace = true, optional = true }
 ax-cpu = { workspace = true, features = ["context", "riscv32-boot"] }

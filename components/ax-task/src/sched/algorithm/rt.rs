@@ -3,7 +3,7 @@
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, Ordering};
 
-use portable_atomic::AtomicU64;
+use kernutil::atomic::AtomicU64;
 
 use crate::{
     runtime::{config::TaskSystemConfig, lock::IrqTicketLock},

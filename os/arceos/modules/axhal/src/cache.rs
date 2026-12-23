@@ -4,7 +4,7 @@ use core::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 
 use ax_cpu::cache::flush_icache_all;
 pub use ax_memory_addr::VirtAddr;
-use portable_atomic::AtomicU64;
+use kernutil::atomic::AtomicU64;
 
 static KERNEL_TLB_GENERATION: AtomicU64 = AtomicU64::new(0);
 static KERNEL_TLB_READY_CPUS: AtomicUsize = AtomicUsize::new(0);

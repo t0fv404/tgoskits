@@ -55,7 +55,7 @@ impl BlockingMutex {
     }
 }
 
-static NEXT_ID: portable_atomic::AtomicU64 = portable_atomic::AtomicU64::new(1);
+static NEXT_ID: kernutil::atomic::AtomicU64 = kernutil::atomic::AtomicU64::new(1);
 static MUTEXES: OnceLock<Mutex<BTreeMap<u64, Arc<BlockingMutex>>>> = OnceLock::new();
 
 std::thread_local! {

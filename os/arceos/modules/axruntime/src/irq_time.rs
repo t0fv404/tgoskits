@@ -7,7 +7,7 @@
 #[cfg(any(test, not(feature = "host-test")))]
 use core::sync::atomic::{AtomicU32, Ordering};
 
-use portable_atomic::AtomicU64;
+use kernutil::atomic::AtomicU64;
 
 #[cfg(not(any(test, feature = "host-test")))]
 #[ax_percpu::def_percpu]

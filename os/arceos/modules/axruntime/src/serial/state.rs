@@ -1,6 +1,6 @@
 use core::sync::atomic::{AtomicU32, Ordering};
 
-use portable_atomic::AtomicU64;
+use kernutil::atomic::AtomicU64;
 use rdif_serial::{RxErrorFlags, SerialEventSet, SerialIrqEvent};
 
 const ERROR_SHIFT: u32 = 8;

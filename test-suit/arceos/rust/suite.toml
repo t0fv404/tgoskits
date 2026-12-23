@@ -1,4 +1,5 @@
 schema_version = 3
+default_test_arches = ["aarch64", "riscv64", "x86_64", "loongarch64"]
 
 # Default startup order. Every named batch must appear exactly once.
 run_order = [
@@ -126,6 +127,7 @@ id = "task-mutex"
 name = "mutex contention and wakeup"
 entry = "crate::task::mutex::run"
 category = "task"
+arches = ["aarch64", "riscv32", "riscv64", "x86_64", "loongarch64"]
 
 [[batches.general.tests]]
 id = "task-pi-mutex"
@@ -162,12 +164,14 @@ id = "task-sleep"
 name = "bounded task sleeps"
 entry = "crate::task::sleep::run"
 category = "task"
+arches = ["aarch64", "riscv32", "riscv64", "x86_64", "loongarch64"]
 
 [[batches.general.tests]]
 id = "task-tls"
 name = "thread local storage"
 entry = "crate::task::tls::run"
 category = "task"
+arches = ["aarch64", "riscv32", "riscv64", "x86_64", "loongarch64"]
 
 [[batches.general.tests]]
 id = "task-wait-queue"

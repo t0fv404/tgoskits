@@ -41,6 +41,8 @@ impl BatchMetadata {
 #[serde(deny_unknown_fields)]
 struct SuiteDeclaration {
     schema_version: u32,
+    #[serde(default)]
+    default_test_arches: Vec<String>,
     run_order: Vec<String>,
     batches: BTreeMap<String, BatchDeclaration>,
 }
@@ -123,7 +125,7 @@ fn validate_arches(arches: &[String]) -> anyhow::Result<()> {
     for arch in arches {
         if !matches!(
             arch.as_str(),
-            "aarch64" | "riscv64" | "x86_64" | "loongarch64"
+            "aarch64" | "riscv32" | "riscv64" | "x86_64" | "loongarch64"
         ) || !unique.insert(arch)
         {
             bail!("unknown or duplicate suite architecture `{arch}`");
@@ -145,16 +147,24 @@ pub(super) fn parse_catalog(source: &str) -> anyhow::Result<SuiteCatalog> {
     if declaration.schema_version != 3 || declaration.run_order.is_empty() {
         bail!("suite requires schema_version=3 and nonempty run_order");
     }
+    validate_arches(&declaration.default_test_arches)?;
     let mut batches = Vec::with_capacity(declaration.run_order.len());
     let mut seen = BTreeSet::new();
     for id in declaration.run_order {
         if !seen.insert(id.clone()) {
             bail!("duplicate batch `{id}` in run_order");
         }
-        let definition = declaration
+        let mut definition = declaration
             .batches
             .remove(&id)
             .with_context(|| format!("unknown batch `{id}` in run_order"))?;
+        if definition.arches.is_empty() {
+            for test in &mut definition.tests {
+                if test.arches.is_empty() {
+                    test.arches.clone_from(&declaration.default_test_arches);
+                }
+            }
+        }
         batches.push(BatchMetadata {
             id,
             arches: definition.arches,
@@ -213,6 +223,7 @@ mod tests {
     use super::*;
 
     const DECLARATION: &str = r#"schema_version=3
+default_test_arches=['riscv64','x86_64']
 run_order=['shared','isolated']
 [batches.isolated]
 arches=['aarch64']
@@ -233,7 +244,7 @@ id='second'
 name='second operation'
 entry='crate::example::second'
 category='example'
-arches=['riscv64']
+arches=['riscv32','riscv64']
 "#;
 
     #[test]
@@ -271,6 +282,7 @@ arches=['riscv64']
             ["first", "second"]
         );
         assert_eq!(catalog.features_for("shared", "x86_64"), ["first"]);
+        assert_eq!(catalog.features_for("shared", "riscv32"), ["second"]);
         assert_eq!(catalog.features_for("second", "riscv64"), ["second"]);
         assert_eq!(catalog.runtime_for("second"), "device-fixture");
         assert_eq!(catalog.runtime_for("shared"), "device-fixture");
@@ -296,7 +308,7 @@ arches=['riscv64']
             ("run_order=['shared','isolated']", "run_order=['shared']"),
             ("id='second'", "id='shared'"),
             ("id='second'", "id='../second'"),
-            ("arches=['riscv64']", "arches=['unknown']"),
+            ("arches=['riscv32','riscv64']", "arches=['unknown']"),
             ("runtime='device-fixture'", "runtime='../device-fixture'"),
         ] {
             assert!(

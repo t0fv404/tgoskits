@@ -3,7 +3,7 @@
 use alloc::{boxed::Box, vec::Vec};
 use core::{fmt, num::NonZeroU64, sync::atomic::Ordering};
 
-use portable_atomic::AtomicU64;
+use kernutil::atomic::AtomicU64;
 
 use super::TaskDeadlineError;
 use crate::{

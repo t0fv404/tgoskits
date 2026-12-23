@@ -148,6 +148,7 @@ exclude = [
 
 [workspace.dependencies]
 acpi = "=7.0.0-pre2"
+critical-section = "1.2"
 portable-atomic = { version = "1.15", default-features = false, features = ["fallback"] }
 cc = "1"
 ax-sched = { path = "components/axsched", version = "0.5.11" }

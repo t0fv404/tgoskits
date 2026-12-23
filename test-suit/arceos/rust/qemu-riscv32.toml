@@ -1,0 +1,8 @@
+args = ["-machine", "virt", "-bios", "none", "-m", "128M", "-display", "none", "-serial", "stdio"]
+timeout = 30
+uefi = false
+to_bin = false
+fail_regex = ["(?i)\\bpanic(?:ked)?\\b", "ARCEOS_TEST_FAIL"]
+
+[[shell_check_steps]]
+success_regex = ["(?m)^ArceOS test suite run OK!\\r?$"]

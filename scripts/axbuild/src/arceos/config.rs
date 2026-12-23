@@ -48,14 +48,14 @@ impl ArceosConfig {
             crate::build::invalid_config_value("target", target, "a supported ArceOS build target")
         })?;
         if target == crate::context::ARCEOS_RISCV32_TARGET
-            && (!self.freestanding
+            && (self.app_c.is_some()
                 || self.to_bin
                 || self.common.max_cpu_num.is_some_and(|n| n != 1))
         {
             return Err(crate::build::invalid_config_value(
                 "target",
                 target,
-                "a freestanding single-hart RV32 ELF build",
+                "a single-hart RV32 Rust ELF build",
             ));
         }
         Ok(())

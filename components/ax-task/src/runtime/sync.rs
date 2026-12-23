@@ -5,7 +5,7 @@
 pub use core::sync::atomic::AtomicU64;
 
 #[cfg(not(target_has_atomic = "64"))]
-pub use portable_atomic::AtomicU64;
+pub use kernutil::atomic::AtomicU64;
 
 pub use crate::{
     runtime::sync::pi::{

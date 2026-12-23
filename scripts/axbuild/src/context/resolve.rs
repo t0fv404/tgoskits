@@ -4,12 +4,12 @@ use anyhow::{Context, anyhow};
 use ax_config::{RuntimeEnv, resolve_runtime};
 
 use super::{
-    AppContext, ArceosCommandSnapshot, ArceosQemuSnapshot, ArceosUbootSnapshot, AxvisorCliArgs,
-    AxvisorCommandSnapshot, AxvisorQemuSnapshot, AxvisorUbootSnapshot, BuildCliArgs,
-    RequestEnvironment, ResolvedAxvisorRequest, ResolvedBuildRequest, ResolvedStarryRequest,
-    STARRY_PACKAGE, StarryCliArgs, StarryCommandSnapshot, StarryQemuSnapshot, StarryUbootSnapshot,
-    resolve_arceos_arch_and_target, resolve_axvisor_arch_and_target,
-    resolve_starry_arch_and_target,
+    ARCEOS_RISCV32_TARGET, AppContext, ArceosCommandSnapshot, ArceosQemuSnapshot,
+    ArceosUbootSnapshot, AxvisorCliArgs, AxvisorCommandSnapshot, AxvisorQemuSnapshot,
+    AxvisorUbootSnapshot, BuildCliArgs, RequestEnvironment, ResolvedAxvisorRequest,
+    ResolvedBuildRequest, ResolvedStarryRequest, STARRY_PACKAGE, StarryCliArgs,
+    StarryCommandSnapshot, StarryQemuSnapshot, StarryUbootSnapshot, resolve_arceos_arch_and_target,
+    resolve_axvisor_arch_and_target, resolve_starry_arch_and_target,
 };
 use crate::{
     arceos::{cbuild::AX_LIBC_PACKAGE, config::ArceosConfig},
@@ -190,9 +190,8 @@ impl AppContext {
         config.package = Some(package.clone());
         config.common.target = Some(target.clone());
         crate::build::apply_makefile_features(&mut config.common, &environment_features)?;
-        if let Some(smp) = smp {
-            config.common.max_cpu_num = Some(smp);
-        }
+        let rv32_smp = (target == ARCEOS_RISCV32_TARGET).then_some(1);
+        config.common.max_cpu_num = smp.or(config.common.max_cpu_num).or(rv32_smp);
         config.validate()?;
         if let Some(app_c) = &config.app_c {
             let base = if input.file_fields.app_c {
@@ -240,7 +239,7 @@ impl AppContext {
             package,
             arch,
             target,
-            smp,
+            smp: smp.or(rv32_smp),
             debug: cli.debug,
             source: input.source,
             config,

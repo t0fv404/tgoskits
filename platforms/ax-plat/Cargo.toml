@@ -26,7 +26,7 @@ platform = [
 smp = ["platform"]
 
 [dependencies]
-portable-atomic.workspace = true
+kernutil.workspace = true
 ax-memory-addr = { workspace = true, optional = true }
 ax-lazyinit = { workspace = true, optional = true }
 bitflags = { version = "2.6", optional = true }

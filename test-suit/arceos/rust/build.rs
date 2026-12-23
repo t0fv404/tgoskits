@@ -31,6 +31,7 @@ fn main() {
     let batches = suite["batches"]
         .as_table()
         .expect("suite batches must be named tables");
+    let default_test_arches = strings(suite.get("default_test_arches"));
     let run_order = strings(suite.get("run_order"));
     assert!(
         !run_order.is_empty(),
@@ -88,10 +89,12 @@ fn main() {
                     .all(|arch| batch_arches.is_empty() || batch_arches.contains(arch)),
                 "test {id} exceeds its batch architecture support"
             );
-            let arches = if test_arches.is_empty() {
+            let arches = if !test_arches.is_empty() {
+                &test_arches
+            } else if !batch_arches.is_empty() {
                 &batch_arches
             } else {
-                &test_arches
+                &default_test_arches
             };
             if !arches.is_empty() {
                 let values: Vec<_> = arches

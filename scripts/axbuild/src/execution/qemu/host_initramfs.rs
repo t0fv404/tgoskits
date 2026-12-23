@@ -140,8 +140,10 @@ pub(crate) fn append_backtrace_map(
         return Ok(());
     }
     if !qemu.uefi
-        && Path::new(target).file_stem().and_then(|stem| stem.to_str())
-            == Some(crate::context::ARCEOS_RISCV32_TARGET)
+        && matches!(
+            Path::new(target).file_stem().and_then(|stem| stem.to_str()),
+            Some(crate::context::ARCEOS_RISCV32_TARGET | crate::build::RV32_STD_TARGET)
+        )
     {
         // Ostool's RV32 direct loader does not support a host initramfs.
         log::debug!("skip target symbol maps for direct RV32 QEMU");

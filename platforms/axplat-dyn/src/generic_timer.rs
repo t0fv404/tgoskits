@@ -3,7 +3,7 @@
 use core::sync::atomic::{AtomicUsize, Ordering};
 
 use ax_lazyinit::OnceLock;
-use portable_atomic::AtomicU64;
+use kernutil::atomic::AtomicU64;
 
 const UNINIT_EPOCH_OFFSET_NANOS: u64 = u64::MAX;
 static EPOCH_OFFSET_NANOS: AtomicU64 = AtomicU64::new(UNINIT_EPOCH_OFFSET_NANOS);

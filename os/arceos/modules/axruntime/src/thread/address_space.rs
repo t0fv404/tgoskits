@@ -22,7 +22,7 @@ use ax_task::{
     thread::TaskError,
 };
 #[cfg(feature = "qperf-metrics")]
-use portable_atomic::AtomicU64;
+use kernutil::atomic::AtomicU64;
 
 use super::mm_activation::UserAddressSpaceOwner;
 #[cfg(feature = "uspace")]

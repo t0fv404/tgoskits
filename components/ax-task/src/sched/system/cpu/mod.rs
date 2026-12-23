@@ -23,6 +23,7 @@ pub(crate) use dispatch::{
     PreviousSwitchDisposition, PreviousSwitchOwnership, SchedulerPolicyRef, SchedulerThreadRef,
     SwitchHandoff,
 };
+use kernutil::atomic::AtomicU64;
 pub use load::{CpuLoadSummary, DeadlineBandwidthSnapshot, SchedulingClass};
 use load::{SUMMARY_FAIR_IDLE_ONLY, SUMMARY_FAIR_PUSHABLE};
 pub use local::CpuLocal;
@@ -30,7 +31,6 @@ pub(crate) use local::{
     HardTimerServiceClaim, HardTimerServiceStep, KtimerServiceClaim,
     SchedulerDeadlineDerivationSource, SchedulerDeadlineRqObservation, SoftTimerExpireBatch,
 };
-use portable_atomic::AtomicU64;
 use remote::RqCurrentUpdate;
 pub use remote::{CpuLifecycleState, CpuLocalOwnerBorrow, CpuRemote};
 pub(crate) use remote::{

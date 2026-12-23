@@ -2,7 +2,7 @@
 
 use core::sync::atomic::{AtomicU8, Ordering};
 
-use portable_atomic::AtomicU64;
+use kernutil::atomic::AtomicU64;
 
 use crate::thread::{ThreadId, ThreadState};
 

@@ -25,10 +25,8 @@ features = ["paging"]
 name = "riscv32-runtime"
 target = "riscv32imac-unknown-none-elf"
 features = ["runtime-smoke", "ax-alloc/global-allocator", "ax-alloc/buddy-slab"]
-rustflags = ["--cfg", "portable_atomic_unsafe_assume_privileged"]
 
 [[package.metadata.clippy.configurations]]
 name = "riscv32-runtime-tls"
 target = "riscv32imac-unknown-none-elf"
 features = ["tls-smoke", "ax-alloc/global-allocator", "ax-alloc/buddy-slab"]
-rustflags = ["--cfg", "portable_atomic_unsafe_assume_privileged"]

@@ -9,7 +9,7 @@ use core::{
     sync::atomic::{AtomicBool, AtomicPtr, AtomicU8, AtomicU32, AtomicUsize, Ordering},
 };
 
-use portable_atomic::AtomicU64;
+use kernutil::atomic::AtomicU64;
 
 mod wake_batch;
 pub use wake_batch::ThreadWakeBatch;

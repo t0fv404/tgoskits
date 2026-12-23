@@ -6,7 +6,7 @@ use core::{
 };
 
 use ax_task::thread::{TaskError, current};
-use portable_atomic::AtomicU64;
+use kernutil::atomic::AtomicU64;
 
 static OWNER: AtomicU64 = AtomicU64::new(0);
 static FAILURE: AtomicU8 = AtomicU8::new(0);

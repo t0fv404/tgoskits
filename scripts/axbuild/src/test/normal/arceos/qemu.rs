@@ -30,11 +30,14 @@ pub(crate) fn resolve_qemu_case(
         for feature in &case.features {
             add_cargo_feature(&mut cargo, feature);
         }
-        let case_enables_mmu = crate::build::package_enables_mmu(
-            &request.package,
-            arceos.app.workspace_context().metadata(),
-            &case.features,
-        )?;
+        // The RV32 image is always flat. The feature dependency scan also
+        // sees the suite's paging-enabled Cargo dependency for other targets.
+        let case_enables_mmu = request.target != crate::context::ARCEOS_RISCV32_TARGET
+            && crate::build::package_enables_mmu(
+                &request.package,
+                arceos.app.workspace_context().metadata(),
+                &case.features,
+            )?;
         if case_enables_mmu {
             crate::build::append_cargo_rustflags_with_files(
                 &mut cargo,

@@ -1,9 +1,12 @@
 use super::*;
 
+pub(crate) const RV32_STD_TARGET: &str = "riscv32imac-unknown-linux-musl";
+
 pub(super) struct StdBuildTarget {
     pub(super) target_name: String,
     pub(super) target: String,
     pub(super) cargo_args: Vec<String>,
+    pub(super) rustflags: Vec<String>,
     pub(super) env: HashMap<String, String>,
 }
 
@@ -68,6 +71,11 @@ pub(super) fn std_build_target_for(target: &str) -> anyhow::Result<StdBuildTarge
         ("x86_64-unknown-linux-musl", "x86_64-linux-musl")
     } else if target.starts_with("aarch64-") {
         ("aarch64-unknown-linux-musl", "aarch64-linux-musl")
+    } else if matches!(
+        target,
+        crate::context::ARCEOS_RISCV32_TARGET | RV32_STD_TARGET
+    ) {
+        (RV32_STD_TARGET, "riscv32-linux-musl")
     } else if target.starts_with("riscv64") {
         ("riscv64gc-unknown-linux-musl", "riscv64-linux-musl")
     } else if target.starts_with("loongarch64-") {
@@ -82,11 +90,19 @@ pub(super) fn std_build_target_for(target: &str) -> anyhow::Result<StdBuildTarge
         "true".to_string(),
     );
     env.extend(std_c_toolchain_env(target_name, tool_prefix));
+    let rustflags = if target_name == RV32_STD_TARGET {
+        // The musl identity is for Rust std; M-mode cannot query a Linux kernel
+        // to detect additional atomic instructions.
+        vec!["--cfg".into(), "portable_atomic_no_outline_atomics".into()]
+    } else {
+        Vec::new()
+    };
 
     Ok(StdBuildTarget {
         target_name: target_name.to_string(),
         target: std_target_json_path(target_name).display().to_string(),
         cargo_args: vec!["-Z".to_string(), "json-target-spec".to_string()],
+        rustflags,
         env,
     })
 }
@@ -97,20 +113,21 @@ pub(crate) fn std_check_target_for(target: &str) -> Option<super::bare_build::Ca
         target,
         "x86_64-unknown-linux-musl"
             | "aarch64-unknown-linux-musl"
+            | RV32_STD_TARGET
             | "riscv64gc-unknown-linux-musl"
             | "loongarch64-unknown-linux-musl"
     ) {
         return None;
     }
-    let mut resolved = std_build_target_for(target)
-        .expect("the four workspace standard-library targets are supported");
+    let mut resolved =
+        std_build_target_for(target).expect("the workspace standard-library target is supported");
     resolved
         .cargo_args
         .extend(["-Z".into(), "build-std=std,panic_abort".into()]);
     Some(super::bare_build::CargoBuildTarget {
         target: resolved.target,
         cargo_args: resolved.cargo_args,
-        rustflags: Vec::new(),
+        rustflags: resolved.rustflags,
         env: resolved.env,
     })
 }
@@ -170,6 +187,12 @@ pub(super) fn std_c_target_flags(target_name: &str) -> Vec<&'static str> {
         ]
     } else if target_name.starts_with("aarch64-") {
         vec!["-mgeneral-regs-only"]
+    } else if target_name == RV32_STD_TARGET {
+        vec![
+            "-march=rv32imac_zicsr_zifencei",
+            "-mabi=ilp32",
+            "-mcmodel=medany",
+        ]
     } else if target_name.starts_with("riscv64") {
         vec!["-march=rv64gc", "-mabi=lp64d", "-mcmodel=medany"]
     } else if target_name.starts_with("loongarch64-") {
@@ -254,7 +277,11 @@ fn musl_gcc_include_dir(toolchain_root: &Path, tool_prefix: &str) -> Option<Path
 
 pub(super) fn std_target_json_path(target: &str) -> PathBuf {
     let path = Path::new(TARGET_JSON_ROOT).join(STD_TARGET_DIR);
-    path.join(PIE_TARGET_DIR).join(format!("{target}.json"))
+    if target == RV32_STD_TARGET {
+        path.join(format!("{target}.json"))
+    } else {
+        path.join(PIE_TARGET_DIR).join(format!("{target}.json"))
+    }
 }
 
 pub(super) fn pass_std_build_nested_features(
@@ -441,6 +468,11 @@ pub(super) fn std_linker_wrapper_script(
     fake_lib_dir: &Path,
 ) -> anyhow::Result<String> {
     let machine = lld_machine_for_std_target(target)?;
+    let linker_scripts = if target == RV32_STD_TARGET {
+        "someboot.x runtime-sections.x"
+    } else {
+        "linker.x"
+    };
     Ok(format!(
         r#"#!/usr/bin/env bash
 set -euo pipefail
@@ -448,6 +480,7 @@ set -euo pipefail
 fake_dir={}
 target_name={}
 lld_args=("-m" "{}")
+linker_scripts=({})
 link_search_dirs=()
 archive_args=()
 
@@ -478,13 +511,15 @@ flush_archive_group() {{
 }}
 
 find_linker_script() {{
+    local name="$1"
     local dir
     for dir in "${{link_search_dirs[@]}}"; do
-        if [[ -f "$dir/linker.x" ]]; then
-            printf '%s\n' "$dir/linker.x"
+        if [[ -f "$dir/$name" ]]; then
+            printf '%s\n' "$dir/$name"
             return
         fi
     done
+    return 1
 }}
 
 add_arg() {{
@@ -572,19 +607,21 @@ for arg in "$@"; do
     add_arg "$arg"
 done
 
-linker_script="$(find_linker_script)"
-if [[ -z "$linker_script" ]]; then
-    echo "failed to find linker.x in current linker search dirs for $target_name" >&2
-    exit 1
-fi
-
 flush_archive_group
-lld_args+=("-L$fake_dir" "-T$linker_script")
+lld_args+=("-L$fake_dir")
+for name in "${{linker_scripts[@]}}"; do
+    if ! linker_script="$(find_linker_script "$name")"; then
+        echo "failed to find $name in current linker search dirs for $target_name" >&2
+        exit 1
+    fi
+    lld_args+=("-T$linker_script")
+done
 exec rust-lld -flavor gnu "${{lld_args[@]}}"
 "#,
         shell_single_quote(&fake_lib_dir.display().to_string()),
         shell_single_quote(target),
         machine,
+        linker_scripts,
     ))
 }
 
@@ -593,6 +630,8 @@ pub(super) fn lld_machine_for_std_target(target: &str) -> anyhow::Result<&'stati
         Ok("elf_x86_64")
     } else if target.starts_with("aarch64-") {
         Ok("aarch64elf")
+    } else if target == RV32_STD_TARGET {
+        Ok("elf32lriscv")
     } else if target.starts_with("riscv64") {
         Ok("elf64lriscv")
     } else if target.starts_with("loongarch64-") {

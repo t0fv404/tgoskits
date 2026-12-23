@@ -70,16 +70,15 @@ pub(crate) async fn test_qemu(arceos: &mut ArceOS, args: ArgsTestQemu) -> anyhow
     let selected_case = args.test_case.as_deref();
     // Resolve the group first so the removed directory-style axtest entry
     // gives its migration hint even though legacy callers omit a target.
-    let groups = selected_qemu_test_groups(arceos.app.workspace_root(), &args)?;
+    let mut groups = selected_qemu_test_groups(arceos.app.workspace_root(), &args)?;
     reject_missing_qemu_target(&args)?;
-    let (arch, target) = qemu_test::parse_test_target(
-        &args.arch,
-        &args.target,
-        "arceos qemu tests",
-        &crate::context::supported_arches(),
-        &crate::context::supported_targets(),
-        crate::context::resolve_arceos_arch_and_target,
-    )?;
+    let includes_rust = groups
+        .iter()
+        .any(|group| matches!(group, QemuTestFlow::Rust));
+    let (arch, target) = parse_target(&args.arch, &args.target, includes_rust)?;
+    if arch == "riscv32" {
+        groups.retain(|group| matches!(group, QemuTestFlow::Rust));
+    }
     if args.plan {
         return match groups.as_slice() {
             [QemuTestFlow::Rust] => {
@@ -96,7 +95,7 @@ pub(crate) async fn test_qemu(arceos: &mut ArceOS, args: ArgsTestQemu) -> anyhow
             _ => bail!("--plan requires one test group"),
         };
     }
-    let allow_rust_case_miss = args.test_group.is_none() && !args.only_rust;
+    let allow_rust_case_miss = arch != "riscv32" && args.test_group.is_none() && !args.only_rust;
     if args.list {
         let mut trees = Vec::new();
         for group in groups {
@@ -242,17 +241,23 @@ pub(crate) fn group_arceos_qemu_cases_by_build_identity(
     groups
 }
 
-#[cfg(test)]
-pub(crate) fn parse_target(
+fn parse_target(
     arch: &Option<String>,
     target: &Option<String>,
+    includes_rust: bool,
 ) -> anyhow::Result<(String, String)> {
+    let mut supported_arches = crate::context::supported_arches();
+    let mut supported_targets = crate::context::supported_targets();
+    if includes_rust {
+        supported_arches.push("riscv32");
+        supported_targets.push(crate::context::ARCEOS_RISCV32_TARGET);
+    }
     qemu_test::parse_test_target(
         arch,
         target,
         "arceos qemu tests",
-        &crate::context::supported_arches(),
-        &crate::context::supported_targets(),
+        &supported_arches,
+        &supported_targets,
         crate::context::resolve_arceos_arch_and_target,
     )
 }
@@ -273,7 +278,7 @@ mod tests {
     #[test]
     fn rejects_unsupported_targets() {
         let rejected_target = "mips64-unknown-none".to_string();
-        let err = parse_target(&None, &Some(rejected_target.clone())).unwrap_err();
+        let err = parse_target(&None, &Some(rejected_target.clone()), true).unwrap_err();
         assert!(err.to_string().contains(&rejected_target));
     }
 

@@ -159,10 +159,12 @@ impl Build {
     }
 
     fn prepare_riscv32(&mut self) {
-        assert_eq!(
-            std::env::var("CARGO_CFG_TARGET_OS").as_deref(),
-            Ok("none"),
-            "the RV32 boot backend requires a bare-metal target"
+        let target_os = std::env::var("CARGO_CFG_TARGET_OS");
+        let target_env = std::env::var("CARGO_CFG_TARGET_ENV");
+        assert!(
+            target_os.as_deref() == Ok("none")
+                || (target_os.as_deref() == Ok("linux") && target_env.as_deref() == Ok("musl")),
+            "the RV32 boot backend requires a bare or ArceOS musl target"
         );
         assert!(
             std::env::var_os("CARGO_FEATURE_RISCV32").is_some(),

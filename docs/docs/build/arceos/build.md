@@ -17,7 +17,7 @@ flowchart TD
     B --> C["解析 package / arch / target / config"]
     C --> D["展开静态预设并合并用户覆盖"]
     D --> E["应用本次环境、CLI 并校验"]
-    E --> F["CommonConfig → std PIE Cargo 配置"]
+    E --> F["CommonConfig → std Cargo 配置"]
     F --> G["AppContext::build → ostool cargo_build"]
     G --> H["ELF"]
 ```
@@ -58,13 +58,25 @@ BACKTRACE = "y"
 3. 用 CLI `--smp` 覆盖 `max_cpu_num`；
 4. 再次校验，确保环境变量同样不能绕过规则。
 
-随后 axbuild 的共享 Cargo 适配函数把裸机 logical target 映射到 `scripts/targets/std/pie/` 下的 musl JSON target，设置 `build-std=std,panic_abort`，准备交叉 C 编译环境、占位库和 linker wrapper。`max_cpu_num > 1` 会加入 `smp`；应用 Cargo metadata 决定该 feature 传递给 app、`ax-std` 或两者。
+随后 axbuild 的共享 Cargo 适配函数把裸机 logical target 映射到 musl JSON target，设置 `build-std=std,panic_abort`，准备交叉 C 编译环境、占位库和 linker wrapper。PIE 目标位于 `scripts/targets/std/pie/`。`max_cpu_num > 1` 会加入 `smp`，应用 Cargo metadata 决定该 feature 传递给 app、`ax-std` 或两者。
 
 ### 1.4 产物生成
 
 `AppContext::build()` 调用 `ostool_build::cargo_build()`，基础 Cargo 配置中的 `to_bin` 为 `false`。生成的 ELF 路径由 ostool 输出；QEMU、U-Boot 或 Board 命令才会根据各自运行配置决定是否准备 raw BIN。
 
 `CommonConfig.runtime` 通过本次 Cargo 环境和 runtime/HAL 的共同构建 helper 生效。任务栈在有无 fs 时使用同一生成值，默认 ArceOS 线程栈也复用它；优先级和迁移示例见[运行参数](../configuration#34-运行参数)。
+
+### 1.5 RV32 标准库
+
+RV32 Rust 应用沿用 `riscv32imac-unknown-none-elf` 作为 logical target。`std_build_target_for()` 为 Rust `std` 选择 `riscv32imac-unknown-linux-musl.json`，使用 RV32IMAC、ILP32 软浮点 ABI 和 local-exec TLS。链接器同时读取 `someboot.x` 与 `runtime-sections.x`，生成在 M 模式以恒等地址运行的固定地址 ELF32。
+
+构建环境需在 `PATH` 提供 `riscv32-linux-musl-cc` 和 `riscv32-linux-musl-ar`，编译器 sysroot 需包含 ILP32 软浮点 musl 头文件。可用下列命令在单 hart 的 QEMU `virt` 上运行 Hello World，以及复用现有的互斥锁、线程休眠和 TLS 用例。
+
+```bash
+cargo xtask arceos qemu --arch riscv32 --package arceos-helloworld \
+  --qemu-config apps/arceos/helloworld/qemu-riscv32.toml
+cargo xtask arceos test qemu --arch riscv32 --test-group rust --test-case general
+```
 
 ## 2. C 应用构建
 

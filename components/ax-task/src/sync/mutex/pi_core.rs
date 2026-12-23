@@ -14,7 +14,7 @@ use crate::{
     thread::{ParkTicket, ThreadHandle},
 };
 
-static NEXT_PI_MUTEX_GENERATION: portable_atomic::AtomicU64 = portable_atomic::AtomicU64::new(1);
+static NEXT_PI_MUTEX_GENERATION: kernutil::atomic::AtomicU64 = kernutil::atomic::AtomicU64::new(1);
 const OWNER_HAS_WAITERS: u64 = 1 << 63;
 const OWNER_ID_MASK: u64 = !OWNER_HAS_WAITERS;
 const WAIT_STORAGE_UNINITIALIZED: u8 = 0;

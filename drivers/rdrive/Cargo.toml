@@ -14,7 +14,7 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(axtest)'] }
 
 [dependencies]
 acpi = { workspace = true, optional = true }
-portable-atomic.workspace = true
+kernutil.workspace = true
 ax-sync = { workspace = true }
 ax-lazyinit.workspace = true
 fdt-edit.workspace = true

@@ -1,0 +1,44 @@
+{
+  "arch": "riscv32",
+  "code-model": "medium",
+  "cpu": "generic-rv32",
+  "crt-objects-fallback": "false",
+  "data-layout": "e-m:e-p:32:32-i64:64-n32-S128",
+  "eh-frame-header": false,
+  "emit-debug-gdb-scripts": false,
+  "env": "musl",
+  "features": "+m,+a,+c,+zicsr,+zifencei",
+  "has-thread-local": true,
+  "linker": "rust-lld",
+  "linker-flavor": "gnu-lld",
+  "llvm-abiname": "ilp32",
+  "llvm-target": "riscv32-unknown-linux-musl",
+  "max-atomic-width": 32,
+  "metadata": {
+    "description": "ArceOS std RV32IMAC musl identity with fixed-address kernel link style",
+    "host_tools": false,
+    "std": true,
+    "tier": 3
+  },
+  "os": "linux",
+  "panic-strategy": "abort",
+  "pre-link-args": {
+    "gnu-lld": [
+      "-static",
+      "-no-pie",
+      "--no-relax",
+      "--gc-sections",
+      "-znorelro",
+      "-znostart-stop-gc",
+      "-u",
+      "_head"
+    ]
+  },
+  "relocation-model": "static",
+  "relro-level": "off",
+  "target-family": [
+    "unix"
+  ],
+  "target-pointer-width": 32,
+  "tls-model": "local-exec"
+}

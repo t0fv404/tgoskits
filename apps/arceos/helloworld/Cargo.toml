@@ -7,7 +7,7 @@ publish = false
 
 [features]
 default = ["arceos"]
-arceos = ["dep:ax-std", "ax-std/arceos"]
+arceos = ["dep:ax-std", "ax-std/std-compat"]
 loong-efi-cmdline-smoke = ["cmdline-smoke", "ax-std/efi", "dep:someboot"]
 loong-efi-initramfs-smoke = ["loong-efi-cmdline-smoke", "initramfs-smoke"]
 loong-efi-smoke = ["initramfs-smoke", "ax-std/efi", "dep:someboot", "dep:ax-alloc"]
@@ -24,6 +24,9 @@ ax-fs-ng = { workspace = true, optional = true }
 someboot = { workspace = true, optional = true, features = ["boot-resources"] }
 
 ax-alloc = { workspace = true, optional = true }
+
+[target.'cfg(not(target_arch = "riscv32"))'.dependencies]
+ax-std = { workspace = true, optional = true, features = ["arceos"] }
 
 [[package.metadata.clippy.configurations]]
 name = "loongarch64-efi-reclaim"

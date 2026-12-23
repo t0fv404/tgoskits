@@ -3,7 +3,7 @@
 use alloc::{vec, vec::Vec};
 use core::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 
-use portable_atomic::AtomicU64;
+use kernutil::atomic::AtomicU64;
 
 use super::*;
 use crate::sched::RtPriority;

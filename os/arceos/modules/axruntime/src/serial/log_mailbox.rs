@@ -5,7 +5,7 @@ use core::{
     sync::atomic::{AtomicBool, AtomicUsize, Ordering},
 };
 
-use portable_atomic::AtomicU64;
+use kernutil::atomic::AtomicU64;
 
 use crate::structured_log::{RuntimeLogContext, write_structured_prefix};
 

@@ -11,7 +11,7 @@ use core::{
 };
 
 #[cfg(not(target_has_atomic = "64"))]
-pub use portable_atomic::AtomicU64;
+pub use kernutil::atomic::AtomicU64;
 
 /// Do not alter the current execution context.
 pub const CONTEXT_RAW: u8 = 0;

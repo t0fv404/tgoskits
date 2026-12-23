@@ -2,7 +2,7 @@
 
 use core::sync::atomic::Ordering;
 
-use portable_atomic::AtomicU64;
+use kernutil::atomic::AtomicU64;
 
 const TASK_CLOCK_EVENT_IRQ_BUDGET: usize = 64;
 

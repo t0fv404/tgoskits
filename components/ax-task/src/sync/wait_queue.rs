@@ -6,7 +6,7 @@ use core::{
     time::Duration,
 };
 
-use portable_atomic::AtomicU64;
+use kernutil::atomic::AtomicU64;
 
 use crate::{
     runtime::{

@@ -47,7 +47,10 @@ x86_64 = { version = "0.15", default-features = false, features = [
 aarch64-cpu = "11.0"
 tock-registers = "0.10"
 
-[target.'cfg(any(target_arch = "riscv32", target_arch = "riscv64"))'.dependencies]
+[target.'cfg(target_arch = "riscv32")'.dependencies]
+riscv = { workspace = true, features = ["critical-section-single-hart"] }
+
+[target.'cfg(target_arch = "riscv64")'.dependencies]
 riscv.workspace = true
 
 [target.'cfg(target_arch = "loongarch64")'.dependencies]

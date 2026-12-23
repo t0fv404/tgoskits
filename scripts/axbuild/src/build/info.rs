@@ -47,8 +47,11 @@ enum FeatureResolutionEvent {
     },
 }
 
-fn dependency_for<'a>(package: &'a Package, name: &str) -> Option<&'a cargo_metadata::Dependency> {
-    package.dependencies.iter().find(|dependency| {
+fn dependencies_for<'a>(
+    package: &'a Package,
+    name: &'a str,
+) -> impl Iterator<Item = &'a cargo_metadata::Dependency> {
+    package.dependencies.iter().filter(move |dependency| {
         dependency.name == name
             || dependency.rename.as_deref() == Some(name)
             || (name == "axlibc" && dependency.name == "ax-libc")
@@ -97,13 +100,13 @@ fn feature_resolution_has_mmu(
                 features,
             } => {
                 let package_info = workspace_package(metadata, &package)?;
+                if include_default && package_info.features.contains_key("default") {
+                    events.push_back(FeatureResolutionEvent::EnableFeature {
+                        package: package.clone(),
+                        feature: "default".to_string(),
+                    });
+                }
                 if activated_packages.insert(package.clone()) {
-                    if include_default && package_info.features.contains_key("default") {
-                        events.push_back(FeatureResolutionEvent::EnableFeature {
-                            package: package.clone(),
-                            feature: "default".to_string(),
-                        });
-                    }
                     for dependency in package_info
                         .dependencies
                         .iter()
@@ -128,7 +131,7 @@ fn feature_resolution_has_mmu(
                             dependency: dependency.to_string(),
                             feature: Some(feature.to_string()),
                         });
-                    } else if dependency_for(package_info, &feature).is_some() {
+                    } else if dependencies_for(package_info, &feature).next().is_some() {
                         events.push_back(FeatureResolutionEvent::EnableDependency {
                             owner: package.clone(),
                             dependency: feature,
@@ -145,29 +148,30 @@ fn feature_resolution_has_mmu(
                 let owner_info = workspace_package(metadata, &owner)?;
                 let optional_feature = dependency.ends_with('?');
                 let dependency_name = dependency.trim_end_matches('?');
-                let Some(dependency_info) = dependency_for(owner_info, dependency_name) else {
-                    continue;
-                };
                 let dependency_key = (owner.clone(), dependency_name.to_string());
                 if optional_feature && !activated_dependencies.contains(&dependency_key) {
                     continue;
                 }
-                let Some(dependency_package) = dependency_package_name(metadata, dependency_info)
-                else {
-                    continue;
-                };
-                if activated_dependencies.insert(dependency_key) {
-                    events.push_back(FeatureResolutionEvent::ActivatePackage {
-                        package: dependency_package.clone(),
-                        include_default: dependency_info.uses_default_features,
-                        features: dependency_info.features.clone(),
-                    });
-                }
-                if let Some(feature) = feature {
-                    events.push_back(FeatureResolutionEvent::EnableFeature {
-                        package: dependency_package,
-                        feature,
-                    });
+                let newly_activated = activated_dependencies.insert(dependency_key);
+                for dependency_info in dependencies_for(owner_info, dependency_name) {
+                    let Some(dependency_package) =
+                        dependency_package_name(metadata, dependency_info)
+                    else {
+                        continue;
+                    };
+                    if newly_activated {
+                        events.push_back(FeatureResolutionEvent::ActivatePackage {
+                            package: dependency_package.clone(),
+                            include_default: dependency_info.uses_default_features,
+                            features: dependency_info.features.clone(),
+                        });
+                    }
+                    if let Some(feature) = &feature {
+                        events.push_back(FeatureResolutionEvent::EnableFeature {
+                            package: dependency_package,
+                            feature: feature.clone(),
+                        });
+                    }
                 }
             }
             FeatureResolutionEvent::EnableFeature { package, feature } => {
@@ -199,7 +203,7 @@ fn feature_resolution_has_mmu(
                             package: package.clone(),
                             feature: value.clone(),
                         });
-                    } else if dependency_for(package_info, value).is_some() {
+                    } else if dependencies_for(package_info, value).next().is_some() {
                         events.push_back(FeatureResolutionEvent::EnableDependency {
                             owner: package.clone(),
                             dependency: value.clone(),
@@ -213,9 +217,8 @@ fn feature_resolution_has_mmu(
     Ok(false)
 }
 
-/// Returns whether Cargo's default and requested package features select an MMU-backed
-/// ArceOS dependency. This closes the gap between Cargo's feature resolver and the
-/// explicit `CommonConfig.features` list used to construct rustflags.
+/// Checks for an MMU-backed dependency in the package's default and requested
+/// features, considering the union of features from target-specific dependencies.
 pub(crate) fn package_enables_mmu(
     package: &str,
     metadata: &Metadata,
@@ -773,18 +776,21 @@ pub(crate) fn resolve_std_cargo_config(
         runtime,
     } = input;
     normalize_mmu_feature_aliases(&mut config, package, metadata)?;
-    let mmu_enabled = package_mmu_enabled(
-        package,
-        metadata,
-        &config.features,
-        include_default_features,
-    )?;
     config.validate()?;
     validate_features(&config)?;
     let app_features = package_feature_names(package, metadata)?;
     let axstd_features = package_feature_names(AXSTD_STD_PACKAGE, metadata)?;
-    config.features = resolved_std_build_features(&config, &app_features, &axstd_features)?;
     let std_target = std_build_target_for(target)?;
+    // The RV32 boot backend has no paging provider. Cargo metadata aggregates
+    // features from target-specific dependencies for the other architectures.
+    let mmu_enabled = std_target.target_name != RV32_STD_TARGET
+        && package_mmu_enabled(
+            package,
+            metadata,
+            &config.features,
+            include_default_features,
+        )?;
+    config.features = resolved_std_build_features(&config, &app_features, &axstd_features)?;
     let fake_lib_dir = std_fake_lib_dir(axbuild_dir, &std_target.target_name, files);
     let wrapper =
         std_linker_wrapper_path(axbuild_dir, &std_target.target_name, &fake_lib_dir, files)?;
@@ -813,7 +819,8 @@ pub(crate) fn resolve_std_cargo_config(
         .display()
         .to_string(),
     );
-    let rustflags = toolchain_rustflags_for_mmu(&cargo.env, mmu_enabled);
+    let mut rustflags = toolchain_rustflags_for_mmu(&cargo.env, mmu_enabled);
+    rustflags.extend(std_target.rustflags);
     cargo.extra_config = Some(
         std_cargo_config_path(
             axbuild_dir,
@@ -836,7 +843,7 @@ pub(crate) fn resolve_std_cargo_config(
     Ok(cargo)
 }
 
-/// Builds a Rust-`std` kernel through the musl PIE target and linker wrapper.
+/// Builds a Rust-`std` kernel through its musl target and linker wrapper.
 pub(crate) fn into_prepared_std_cargo_config_with_metadata(
     config: CommonConfig,
     package: &str,
@@ -879,12 +886,13 @@ pub(crate) fn into_prepared_no_std_cargo_config_with_metadata_and_defaults(
     runtime: RuntimeValues,
 ) -> anyhow::Result<Cargo> {
     normalize_mmu_feature_aliases(&mut config, package, metadata)?;
-    let mmu_enabled = package_mmu_enabled(
-        package,
-        metadata,
-        &config.features,
-        include_default_features,
-    )?;
+    let mmu_enabled = target != crate::context::ARCEOS_RISCV32_TARGET
+        && package_mmu_enabled(
+            package,
+            metadata,
+            &config.features,
+            include_default_features,
+        )?;
     config.validate()?;
     validate_features(&config)?;
     reject_freestanding_std_compat(&config)?;

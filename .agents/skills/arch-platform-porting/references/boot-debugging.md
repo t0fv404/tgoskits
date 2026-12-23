@@ -734,6 +734,12 @@ SMP 的 `task-stack-guard-page` 保留跨核创建与迁移，但按 QEMU profil
 本地 IRQ，使普通 worker/IRQ 不能与紧急接管竞争；同步 page fault 仍可发生。
 紧急输出允许有界接管失败，不能靠增加重试预算、睡眠或放宽正则稳定该用例。
 
+## ArceOS RV32 标准库链接
+
+`riscv32imac-unknown-linux-musl.json` 为 Rust `std` 提供 RV32IMAC 的 ILP32 软浮点 ABI 和 local-exec TLS。入口与裸机目标共用 `someboot.x` 和 `runtime-sections.x`。在 QEMU `virt` 上用 `readelf -hlW` 核对 ELF32、soft-float、固定入口 `0x8000_0000` 和 `PT_TLS` 后，以 `-bios none` 启动。构建参数 `portable_atomic_no_outline_atomics` 禁用依赖 Linux 系统调用的原子指令探测。
+
+`kernutil::atomic` 在 RV32 内核的 64 位原子操作外使用 `critical-section`，由 `ax-cpu` 的单 hart 实现保存、屏蔽并恢复 `mstatus.MIE`，避免中断处理程序抢占持有后备锁的任务。`fetch_update()` 在临界区外调用用户提供的闭包。先跑 `arceos-bare-hello` 的 RV32 smoke，再用 `cargo xtask arceos test qemu --arch riscv32 --test-group rust --test-case general` 验证标准库的互斥锁、休眠和 TLS。
+
 ## ArceOS RV32 单核 TLS
 
 启用内核 TLS 时，`mscratch` 保存已初始化且保留至关机的 CPU area 地址，`tp` 保存当前任务的 TLS 地址。`cpu-local` 仍通过 CPU area 的 runtime anchor 取得当前任务。M 模式只接收内核态陷阱，沿被中断任务的栈保存和恢复 `tp`，全程保持 `mscratch`。调度器在中断关闭的切换尾部使用共享 RISC-V `TaskContext` 切换 `tp`。关闭 TLS 的镜像仍使用 `tp` 定位 CPU area。

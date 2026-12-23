@@ -19,7 +19,7 @@ mod probe {
         sync::atomic::{AtomicUsize, Ordering},
     };
 
-    use portable_atomic::AtomicU64;
+    use kernutil::atomic::AtomicU64;
 
     use super::TaskError;
     static OWNER: AtomicU64 = AtomicU64::new(0);

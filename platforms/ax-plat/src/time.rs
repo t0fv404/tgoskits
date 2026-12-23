@@ -3,7 +3,7 @@
 use core::sync::atomic::Ordering;
 pub use core::time::Duration;
 
-use portable_atomic::AtomicI64;
+use kernutil::atomic::AtomicI64;
 
 /// A measurement of the system clock.
 ///

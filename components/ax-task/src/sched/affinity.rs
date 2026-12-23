@@ -3,7 +3,7 @@
 use alloc::sync::Arc;
 use core::sync::atomic::Ordering;
 
-use portable_atomic::AtomicU64;
+use kernutil::atomic::AtomicU64;
 
 use crate::{
     sync::WaitQueue,

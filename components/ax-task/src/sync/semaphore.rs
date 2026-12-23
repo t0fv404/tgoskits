@@ -226,7 +226,7 @@ impl Semaphore {
 }
 
 #[cfg(feature = "fault-injection")]
-static FAIL_NEXT_TIMER: portable_atomic::AtomicU64 = portable_atomic::AtomicU64::new(0);
+static FAIL_NEXT_TIMER: kernutil::atomic::AtomicU64 = kernutil::atomic::AtomicU64::new(0);
 
 #[cfg(feature = "fault-injection")]
 /// Injects the next semaphore timer-registration failure for a real-runtime test.

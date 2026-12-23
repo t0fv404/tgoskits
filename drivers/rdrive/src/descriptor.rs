@@ -3,7 +3,7 @@ pub use alloc::vec::Vec;
 use core::sync::atomic::Ordering;
 
 use fdt_edit::NodeId;
-use portable_atomic::AtomicU64;
+use kernutil::atomic::AtomicU64;
 pub use rdif_base::irq::IrqConfig;
 
 use crate::custom_id;
