@@ -4,6 +4,9 @@ version = "0.1.0"
 edition.workspace = true
 publish = false
 
+[features]
+esp32p4 = ["someboot/esp32p4"]
+
 [dependencies]
 ax-cpu = { workspace = true, features = ["riscv32-boot"] }
 ax-plat.workspace = true
@@ -14,3 +17,8 @@ someboot = { workspace = true, features = ["riscv32"] }
 
 [package.metadata.docs.rs]
 targets = ["riscv32imac-unknown-none-elf"]
+
+[[package.metadata.clippy.configurations]]
+name = "esp32p4-machine-entry"
+target = "riscv32imac-unknown-none-elf"
+features = ["esp32p4"]

@@ -257,6 +257,17 @@ pub(crate) fn start_boot_allocation() {
         }
     }
 
+    // Flat systems only allocate the FDT copy and CPU areas at this stage.
+    // Their firmware may expose less than 8 MiB of contiguous RAM.
+    #[cfg(riscv32_flat)]
+    let free_range = free_range.or_else(|| {
+        memory_map()
+            .iter()
+            .filter(|desc| desc.memory_type == MemoryType::Free)
+            .max_by_key(|desc| desc.size_in_bytes)
+            .map(MemoryDescriptor::range)
+    });
+
     ram::init(free_range.expect("No free memory"));
 
     crate::fdt::save_fdt();

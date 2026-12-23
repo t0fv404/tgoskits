@@ -67,7 +67,7 @@ pub(crate) fn fdt_base() -> Option<fdt_raw::Fdt<'static>> {
     Some(fdt)
 }
 
-#[cfg(any(target_arch = "riscv32", target_arch = "riscv64"))]
+#[cfg(any(all(riscv32_flat, not(feature = "esp32p4")), target_arch = "riscv64"))]
 pub(crate) fn timebase_frequency() -> Option<usize> {
     fdt_base()?
         .find_by_path("/cpus")?

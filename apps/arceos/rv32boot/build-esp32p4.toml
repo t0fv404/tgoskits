@@ -1,0 +1,5 @@
+package = "arceos-rv32boot"
+target = "riscv32imac-unknown-none-elf"
+freestanding = true
+max_cpu_num = 1
+features = ["esp32p4"]

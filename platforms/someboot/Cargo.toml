@@ -28,6 +28,11 @@ target = "riscv32imac-unknown-none-elf"
 features = ["riscv32"]
 
 [[package.metadata.clippy.configurations]]
+name = "esp32p4-machine-entry"
+target = "riscv32imac-unknown-none-elf"
+features = ["esp32p4"]
+
+[[package.metadata.clippy.configurations]]
 name = "loongarch64-efi"
 target = "loongarch64-unknown-none-softfloat"
 features = ["efi"]
@@ -45,6 +50,7 @@ hv = ["paging"]
 paging = []
 # Enable the RV32 boot backend when built for a bare-metal RV32 target.
 riscv32 = []
+esp32p4 = ["riscv32", "dep:fdt-edit"]
 thead-mae = ["ax-cpu/riscv-thead-mae"]
 tls = []
 # Enable userspace support without kernel TLS, including when `tls` is enabled.
@@ -128,6 +134,7 @@ target = "loongarch64-unknown-none-softfloat"
 features = ["boot-resources"]
 
 [build-dependencies]
+fdt-edit = { workspace = true, optional = true }
 prettyplease = { workspace = true }
 quote = { workspace = true }
 syn = { workspace = true }

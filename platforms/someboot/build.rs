@@ -1,5 +1,8 @@
 use std::{fs, io::Write, path::PathBuf};
 
+#[cfg(feature = "esp32p4")]
+#[path = "build_support/esp32p4.rs"]
+mod esp32p4;
 #[path = "build_support/linker.rs"]
 mod linker;
 
@@ -175,9 +178,21 @@ impl Build {
             "the RV32 paged boot backend is not implemented yet"
         );
         println!("cargo::rustc-cfg=riscv32_flat");
-        self.kernel_paddr = 0x8000_0000;
-        self.kernel_vaddr = self.kernel_paddr;
-        self.write_linker_script(LinkerArch::Riscv32);
+        #[cfg(feature = "esp32p4")]
+        let (base, layout) = {
+            assert_eq!(
+                target_os.as_deref(),
+                Ok("none"),
+                "use the bare ESP32-P4 boot profile"
+            );
+            esp32p4::write_fdt(&self.out_dir);
+            (u64::from(esp32p4::RAM_START), LinkerArch::Esp32p4)
+        };
+        #[cfg(not(feature = "esp32p4"))]
+        let (base, layout) = (0x8000_0000, LinkerArch::Riscv32);
+        self.kernel_paddr = base;
+        self.kernel_vaddr = base;
+        self.write_linker_script(layout);
     }
 
     fn prepare_riscv64(&mut self) {
@@ -201,6 +216,12 @@ impl Build {
             },
         );
         let ld_dst = self.out_dir.join(Self::LD_NAME);
+        #[cfg(feature = "esp32p4")]
+        let ld = if arch == LinkerArch::Esp32p4 {
+            esp32p4::check_ram_limit(ld)
+        } else {
+            ld
+        };
         fs::write(ld_dst, ld).unwrap();
     }
 

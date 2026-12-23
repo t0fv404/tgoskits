@@ -78,6 +78,33 @@ cargo xtask arceos qemu --arch riscv32 --package arceos-helloworld \
 cargo xtask arceos test qemu --arch riscv32 --test-group rust --test-case general
 ```
 
+### 1.6 ESP32-P4 启动验证
+
+ESP32-P4 rev 3.x 使用 `arceos-rv32boot` 验证启动交接、UART0 和内存布局。ESP-IDF 二级引导程序把入口装入片内 RAM，将代码映射到 Flash，再跳到 someboot 的 `_head`。板卡构建通过 `build_support/esp32p4.rs` 的 `write_fdt()` 生成设备树，声明 `0x4ff80000..0x4ffab000` 的片内 RAM 范围。someboot 复用该设备树初始化内存图、分配每核区域并切换到主核栈。
+
+使用 espflash 4.7.0 的 ESP32-P4 rev 3 DIO 引导程序。先连接开发板的 USB Serial/JTAG 或 USB 转串口下载接口，用 `board-info` 确认芯片版本和 Flash 容量。必要时按住 BOOT、短按 RESET，再松开 BOOT 进入下载模式。烧录会更新 Flash 上的引导程序、分区表和应用。
+
+```bash
+PORT=/dev/ttyACM0  # 换成开发板下载接口对应的设备
+espflash board-info --port "$PORT"
+cargo xtask arceos build --config apps/arceos/rv32boot/build-esp32p4.toml
+cp target/riscv32imac-unknown-none-elf/release/arceos-rv32boot target/esp32p4-rv32boot.elf
+espflash flash --chip esp32p4 --min-chip-rev 3.0 --flash-mode dio \
+  --port "$PORT" target/esp32p4-rv32boot.elf
+```
+
+烧录后用 115200 baud 监听 UART0。若下载口就是 USB 转 UART0，可在 `espflash flash` 时加 `--monitor --monitor-baud 115200`。ESP32-P4-Function-EV-Board v1.52 用 USB Serial/JTAG 下载时，可另接 3.3 V USB-UART，把接收端接到板子的 U0TXD（GPIO37），并共地。打开串口后短按 RESET 可以重新观察完整启动日志。 [ESP32-P4-Function-EV-Board 用户手册](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32p4/esp32-p4-function-ev-board/user_guide.html)
+
+用官方 esp-emu v1.6.0 可以先验证同一个 ELF 的 ROM、二级引导和串口路径。espflash 用 ELF 的 `.flash.appdesc` 节和 XIP 地址生成标准 ESP 应用镜像。
+
+```bash
+espflash save-image --chip esp32p4 --min-chip-rev 3.0 --flash-mode dio --merge \
+  target/esp32p4-rv32boot.elf target/esp32p4-rv32boot.bin
+esp-emu --chip esp32p4 --firmware target/esp32p4-rv32boot.bin
+```
+
+串口应先打印 `RV32: someboot primary entry`，再打印 `KImg`、`Rsv`、`PerCPU` 和 `Free` 内存区间，最终输出 `RV32_ENTRY_OK`。测试结束后主核停在 `wfi`，引导程序留下的 RTC 看门狗可能让测试重复启动。该配置的验收范围是启动、早期串口和片内 RAM，P4 定时器、CLIC 和完整 ArceOS 运行时需要后续接入。 [espflash 4.7.0](https://github.com/esp-rs/espflash/releases/tag/v4.7.0) · [esp-emu v1.6.0](https://github.com/espressif/esp-emulator/releases/tag/v1.6.0)
+
 ## 2. C 应用构建
 
 `app-c` 是 ArceOS 专属配置字段：

@@ -14,11 +14,12 @@ unsafe extern "C" {
     static __kernel_code_end: u8;
 }
 
-/// QEMU virt reset target with `-bios none`.
+/// Machine-mode entry for the selected RV32 boot platform.
 ///
 /// # Safety
 /// The boot hart must be in M-mode with the image at its linked address.
-/// `a0` must be its hart ID and `a1` the physical address of the QEMU FDT.
+/// QEMU supplies the hart ID in `a0` and the physical FDT address in `a1`.
+/// ESP-IDF enters on hart 0 with initialized UART0 and uses the embedded FDT.
 /// Only one hart may enter this image.
 #[unsafe(naked)]
 #[unsafe(no_mangle)]
@@ -42,17 +43,21 @@ unsafe extern "C" fn _head() -> ! {
     )
 }
 
-unsafe extern "C" fn primary_entry(_hart_id: usize, fdt_paddr: usize) -> ! {
+unsafe extern "C" fn primary_entry(_hart_id: usize, firmware_fdt: usize) -> ! {
     // SAFETY: _head establishes the exclusive boot context with a valid stack.
     unsafe { clear_bss() };
-    // SAFETY: the single QEMU boot hart owns the fixed UART with IRQs masked.
+    // SAFETY: the boot hart owns the selected UART with IRQs masked.
     if let Err(reason) = unsafe { console::init() } {
         crate::console::report_initialization_failure(reason);
         trap::park();
     }
     println!("RV32: someboot primary entry");
+    #[cfg(feature = "esp32p4")]
+    let fdt_paddr = super::esp32p4::boot_fdt(firmware_fdt);
+    #[cfg(not(feature = "esp32p4"))]
+    let fdt_paddr = firmware_fdt;
     if !fdt::set_fdt_addr_phys_if_valid(fdt_paddr) {
-        entry::abort_boot(format_args!("invalid QEMU DTB"));
+        entry::abort_boot(format_args!("invalid RV32 boot DTB"));
     }
     let kernel_start = _head as *const () as usize;
     entry::primary_init_early(PrimaryCpuInitInfo {
@@ -60,8 +65,11 @@ unsafe extern "C" fn primary_entry(_hart_id: usize, fdt_paddr: usize) -> ! {
         kernel_end: (&raw const __kernel_code_end as usize).into(),
         kernel_start_link: crate::consts::VM_LOAD_ADDRESS.into(),
     });
-    super::initialize_timebase();
-    super::initialize_clint();
+    #[cfg(not(feature = "esp32p4"))]
+    {
+        super::initialize_timebase();
+        super::initialize_clint();
+    }
     crate::prime_entry()
 }
 

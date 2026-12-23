@@ -138,14 +138,17 @@ fn check_saved_fdt(
     // SAFETY: the validated header and the full blob are covered by the same
     // boot RAM reservation, and the copy stays immutable during this check.
     let fdt = unsafe { Fdt::from_ptr(ptr) }.map_err(|_| "invalid DTB copy")?;
-    let frequency = fdt
-        .find_by_path("/cpus")
-        .and_then(|cpus| cpus.find_property("timebase-frequency"))
-        .and_then(|property| property.as_u32())
-        .filter(|&frequency| frequency != 0)
-        .ok_or("missing timebase frequency")?;
-    if someboot::riscv32::timebase_frequency() != frequency as usize {
-        return Err("timebase frequency differs from FDT");
+    #[cfg(not(feature = "esp32p4"))]
+    {
+        let frequency = fdt
+            .find_by_path("/cpus")
+            .and_then(|cpus| cpus.find_property("timebase-frequency"))
+            .and_then(|property| property.as_u32())
+            .filter(|&frequency| frequency != 0)
+            .ok_or("missing timebase frequency")?;
+        if someboot::riscv32::timebase_frequency() != frequency as usize {
+            return Err("timebase frequency differs from FDT");
+        }
     }
     if let Some(args) = fdt.chosen().and_then(|chosen| chosen.bootargs())
         && !args.is_empty()

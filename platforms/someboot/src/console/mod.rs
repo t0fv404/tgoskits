@@ -489,9 +489,9 @@ pub(crate) unsafe fn set_efi_output(output: Option<&'static dyn Con>) {
     .expect("cannot change EFI output during console access or after transfer");
 }
 
-#[cfg(target_arch = "riscv64")]
-pub(crate) fn set_sbi_output() {
-    with_boot_console(|console| *console = BootConsole::SBI)
+#[cfg(any(target_arch = "riscv64", all(riscv32_flat, feature = "esp32p4")))]
+pub(crate) fn set_firmware_output() {
+    with_boot_console(|console| *console = BootConsole::FIRMWARE)
         .expect("cannot bind the boot console during access or after transfer");
 }
 
@@ -696,8 +696,8 @@ enum EarlyConsole {
     None,
     #[cfg(efi)]
     Efi(&'static dyn Con),
-    #[cfg(target_arch = "riscv64")]
-    Sbi,
+    #[cfg(any(target_arch = "riscv64", all(riscv32_flat, feature = "esp32p4")))]
+    Firmware,
     Serial {
         #[cfg(not(riscv32_flat))]
         resource: SerialResource,
@@ -725,15 +725,15 @@ impl BootConsole {
     const NONE: Self = Self {
         output: EarlyConsole::None,
     };
-    #[cfg(target_arch = "riscv64")]
-    const SBI: Self = Self {
-        output: EarlyConsole::Sbi,
+    #[cfg(any(target_arch = "riscv64", all(riscv32_flat, feature = "esp32p4")))]
+    const FIRMWARE: Self = Self {
+        output: EarlyConsole::Firmware,
     };
 
     #[cfg(not(riscv32_flat))]
     const fn fallback() -> Self {
         #[cfg(target_arch = "riscv64")]
-        return Self::SBI;
+        return Self::FIRMWARE;
         #[cfg(not(target_arch = "riscv64"))]
         Self::NONE
     }
@@ -744,15 +744,15 @@ impl BootConsole {
             #[cfg(efi)]
             EarlyConsole::Efi(_) => true,
             #[cfg(target_arch = "riscv64")]
-            EarlyConsole::Sbi => true,
+            EarlyConsole::Firmware => true,
             _ => false,
         }
     }
 
     /// Separates a shared firmware console from the exclusive register state.
     pub fn take_firmware_console(&mut self) -> Option<FirmwareConsole> {
-        #[cfg(target_arch = "riscv64")]
-        if matches!(self.output, EarlyConsole::Sbi) {
+        #[cfg(any(target_arch = "riscv64", all(riscv32_flat, feature = "esp32p4")))]
+        if matches!(self.output, EarlyConsole::Firmware) {
             self.output = EarlyConsole::None;
             return Some(FirmwareConsole(()));
         }
@@ -763,8 +763,8 @@ impl BootConsole {
     pub fn try_write(&mut self, bytes: &[u8]) -> usize {
         match &mut self.output {
             EarlyConsole::None => bytes.len(),
-            #[cfg(target_arch = "riscv64")]
-            EarlyConsole::Sbi => ArchConsole::write_bytes(bytes),
+            #[cfg(any(target_arch = "riscv64", all(riscv32_flat, feature = "esp32p4")))]
+            EarlyConsole::Firmware => ArchConsole::write_bytes(bytes),
             #[cfg(efi)]
             EarlyConsole::Efi(output) => output.write_bytes(bytes),
             EarlyConsole::Serial { driver, .. } => driver.try_write(bytes),
@@ -778,8 +778,8 @@ impl BootConsole {
     /// Polls the selected boot input once.
     pub fn read_byte(&mut self) -> Option<u8> {
         let serial = match &mut self.output {
-            #[cfg(target_arch = "riscv64")]
-            EarlyConsole::Sbi => return ArchConsole::read_byte(),
+            #[cfg(any(target_arch = "riscv64", all(riscv32_flat, feature = "esp32p4")))]
+            EarlyConsole::Firmware => return ArchConsole::read_byte(),
             EarlyConsole::Serial { driver, .. } => driver,
             _ => return None,
         };

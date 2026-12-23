@@ -1,4 +1,4 @@
-//! Initial machine-mode entry for a fixed-address image on QEMU virt.
+//! Initial machine-mode entry for a fixed-address RV32 image.
 //!
 //! The final image provides the shared `__someboot_main` entry. It runs on the
 //! reserved primary stack with machine interrupts masked, after boot allocation
@@ -7,15 +7,23 @@
 #[cfg(any(feature = "efi", feature = "hv"))]
 compile_error!("the RV32 machine entry does not support EFI or virtualization");
 
+#[cfg(not(feature = "esp32p4"))]
 mod console;
+#[cfg(feature = "esp32p4")]
+mod esp32p4;
+#[cfg(feature = "esp32p4")]
+use esp32p4 as console;
 mod entry;
 pub(crate) mod trap;
 
-use crate::{SystimerArch, boot_cell::BootCell};
+#[cfg(not(feature = "esp32p4"))]
+use crate::SystimerArch;
+use crate::boot_cell::BootCell;
 
 const DEFAULT_TIMEBASE_FREQ: usize = 10_000_000;
 static TIMEBASE_FREQ: BootCell<usize> = BootCell::new(DEFAULT_TIMEBASE_FREQ);
 
+#[cfg(not(feature = "esp32p4"))]
 fn initialize_timebase() {
     let frequency = crate::fdt::timebase_frequency().unwrap_or(DEFAULT_TIMEBASE_FREQ);
     // SAFETY: the primary initializes the clock before publishing boot state.
@@ -50,6 +58,7 @@ const CLINT_MTIME: usize = 0xbff8;
 static CLINT_BASE: BootCell<usize> = BootCell::new(0);
 static CLINT_SIZE: BootCell<usize> = BootCell::new(0);
 
+#[cfg(not(feature = "esp32p4"))]
 fn initialize_clint() {
     let fdt = crate::fdt::fdt_base().expect("RV32 boot requires an FDT");
     let node = fdt

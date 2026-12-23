@@ -740,6 +740,10 @@ SMP 的 `task-stack-guard-page` 保留跨核创建与迁移，但按 QEMU profil
 
 `kernutil::atomic` 在 RV32 内核的 64 位原子操作外使用 `critical-section`，由 `ax-cpu` 的单 hart 实现保存、屏蔽并恢复 `mstatus.MIE`，避免中断处理程序抢占持有后备锁的任务。`fetch_update()` 在临界区外调用用户提供的闭包。先跑 `arceos-bare-hello` 的 RV32 smoke，再用 `cargo xtask arceos test qemu --arch riscv32 --test-group rust --test-case general` 验证标准库的互斥锁、休眠和 TLS。
 
+## ESP32-P4 rev 3 启动
+
+ESP32-P4 使用 espflash 4.7.0 自带的 rev 3 DIO 二级引导程序，按 ESP-IDF 应用镜像约定加载 SRAM 并建立两个 Flash 映射段。用 `readelf -hlW` 核对 `_head` 位于 `0x4ff80000`，`.flash.appdesc` 和 `.text` 的独立装载段位于 `0x40000020` 与 `0x40010000`。`esp32p4.ld` 复用通用链接片段，`build_support/esp32p4.rs` 以同一 RAM 边界约束链接产物和生成的设备树。该边界排除最大 L2 缓存区以及已验证引导程序的全部装载段。UART0 继承引导程序的配置，沿 RV64 固件控制台使用的 `ArchConsoleOps` 分派到 P4 ECO5 ROM 输出函数。ESP-IDF 入口没有设备树参数，`primary_entry()` 选择内置设备树后复用共用的内存图、设备树复制和主核切栈。用 esp-emu 的默认 ECO5 ROM 或实体板验证 `RV32_ENTRY_OK`。串口出现该标记后若因 RTC 看门狗重启，仍以本次完整输出验收启动夹具。 [构建与烧录](../../../../docs/docs/build/arceos/build.md#16-esp32-p4-启动验证) · [ESP-IDF ROM 符号](https://github.com/espressif/esp-idf/blob/v5.5.2/components/esp_rom/esp32p4/ld/esp32p4.rom.eco5.ld)
+
 ## ArceOS RV32 单核 TLS
 
 启用内核 TLS 时，`mscratch` 保存已初始化且保留至关机的 CPU area 地址，`tp` 保存当前任务的 TLS 地址。`cpu-local` 仍通过 CPU area 的 runtime anchor 取得当前任务。M 模式只接收内核态陷阱，沿被中断任务的栈保存和恢复 `tp`，全程保持 `mscratch`。调度器在中断关闭的切换尾部使用共享 RISC-V `TaskContext` 切换 `tp`。关闭 TLS 的镜像仍使用 `tp` 定位 CPU area。

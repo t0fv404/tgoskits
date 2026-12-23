@@ -2,7 +2,7 @@ pub struct Console;
 
 impl crate::console::ArchConsoleOps for Console {
     fn init() -> bool {
-        crate::console::set_sbi_output();
+        crate::console::set_firmware_output();
         true
     }
 

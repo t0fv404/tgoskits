@@ -5,6 +5,8 @@ pub enum LinkerArch {
     X86_64,
     Riscv32,
     Riscv64,
+    #[cfg(feature = "esp32p4")]
+    Esp32p4,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -216,6 +218,8 @@ pub fn source_paths() -> Vec<&'static str> {
         LinkerArch::Riscv32.template().path,
         LinkerArch::Riscv64.template().path,
     ];
+    #[cfg(feature = "esp32p4")]
+    paths.push(LinkerArch::Esp32p4.template().path);
     paths.extend(FRAGMENTS.iter().map(|(path, ..)| *path));
     paths.push(BSS_NO_TLS_PATH);
     paths
@@ -231,6 +235,8 @@ impl LinkerArch {
             Self::Aarch64 | Self::Loongarch64 => "\ttls PT_TLS FLAGS(4);\t/* R__ */",
             Self::X86_64 => "    tls PT_TLS FLAGS(4);",
             Self::Riscv32 | Self::Riscv64 => "",
+            #[cfg(feature = "esp32p4")]
+            Self::Esp32p4 => "",
         }
     }
 
@@ -259,6 +265,12 @@ impl LinkerArch {
             LinkerArch::Riscv64 => LinkerTemplate {
                 path: "src/arch/riscv64/link.ld",
                 content: include_str!("../src/arch/riscv64/link.ld"),
+                replacements: RISCV64_REPLACEMENTS,
+            },
+            #[cfg(feature = "esp32p4")]
+            LinkerArch::Esp32p4 => LinkerTemplate {
+                path: "src/arch/riscv32/esp32p4.ld",
+                content: include_str!("../src/arch/riscv32/esp32p4.ld"),
                 replacements: RISCV64_REPLACEMENTS,
             },
         }
