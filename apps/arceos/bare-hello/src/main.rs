@@ -29,18 +29,24 @@ fn runtime_smoke() {
     static PHASE: AtomicUsize = AtomicUsize::new(0);
     static PEER_RAN: AtomicUsize = AtomicUsize::new(0);
     static BUSY_STARTED: AtomicUsize = AtomicUsize::new(0);
+    extern "C" fn wait_for_preemption() {
+        BUSY_STARTED.store(1, Ordering::Release);
+        let start = Instant::now();
+        while PEER_RAN.load(Ordering::Acquire) == 0 {
+            assert!(
+                start.elapsed() < Duration::from_secs(1),
+                "timer preemption failed to schedule the peer"
+            );
+            core::hint::spin_loop();
+        }
+    }
     let busy = thread::Builder::new()
         .name("preempt-busy".into())
         .spawn(|| {
-            BUSY_STARTED.store(1, Ordering::Release);
-            let start = Instant::now();
-            while PEER_RAN.load(Ordering::Acquire) == 0 {
-                assert!(
-                    start.elapsed() < Duration::from_secs(1),
-                    "timer preemption failed to schedule the peer"
-                );
-                core::hint::spin_loop();
-            }
+            #[cfg(target_arch = "riscv32")]
+            assert!(context_preserved(wait_for_preemption));
+            #[cfg(not(target_arch = "riscv32"))]
+            wait_for_preemption();
         })
         .expect("busy worker creation failed");
     let peer = thread::Builder::new()
@@ -58,6 +64,9 @@ fn runtime_smoke() {
         .name("runtime-smoke".into())
         .spawn(|| {
             assert_eq!(PHASE.swap(1, Ordering::AcqRel), 0);
+            #[cfg(target_arch = "riscv32")]
+            assert!(context_preserved(yield_worker));
+            #[cfg(not(target_arch = "riscv32"))]
             thread::yield_now();
             let sleep_time = Duration::from_millis(20);
             let start = Instant::now();
@@ -75,6 +84,38 @@ fn runtime_smoke() {
         .write(message)
         .expect("std console write failed");
     assert_eq!(written, message.len());
+}
+
+#[cfg(all(feature = "runtime-smoke", target_arch = "riscv32"))]
+extern "C" fn yield_worker() {
+    ax_std::thread::yield_now();
+}
+
+#[cfg(all(feature = "runtime-smoke", target_arch = "riscv32"))]
+#[unsafe(naked)]
+extern "C" fn context_preserved(_run: extern "C" fn()) -> bool {
+    // The probe owns its aligned stack frame for the entire C ABI call. It
+    // saves the caller's s1 and ra before installing the register/stack values.
+    core::arch::naked_asm!(
+        "addi sp, sp, -16",
+        "sw ra, 12(sp)",
+        "sw s1, 8(sp)",
+        "li s1, 0x13579bdf",
+        "li t0, 0x2468ace0",
+        "sw t0, 4(sp)",
+        "jalr a0",
+        "li t0, 0x13579bdf",
+        "xor t0, t0, s1",
+        "li t1, 0x2468ace0",
+        "lw t2, 4(sp)",
+        "xor t1, t1, t2",
+        "or t0, t0, t1",
+        "seqz a0, t0",
+        "lw s1, 8(sp)",
+        "lw ra, 12(sp)",
+        "addi sp, sp, 16",
+        "ret",
+    );
 }
 
 #[cfg(all(feature = "runtime-smoke", target_arch = "riscv32"))]
