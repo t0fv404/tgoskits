@@ -1,28 +1,28 @@
-use ax_memory_addr::VirtAddr;
-use somehal::{
-    KernelOp,
-    setup::{CpuBindError, CpuIndex, MapError, MmioAddr, MmioOp, MmioRaw},
-};
-
+/// # Safety
+/// Enter once on the primary CPU, on its final stack with local IRQs masked.
 #[somehal::entry(Kernel)]
-fn main() -> ! {
-    let mut args = 0;
-    if let Some(fdt) = somehal::fdt_addr_phys() {
-        args = fdt;
-    }
+unsafe fn main() -> ! {
+    let args = someboot::fdt_addr_phys().unwrap_or(0);
+    let cpu_idx = someboot::smp::early_current_cpu_idx();
 
-    let cpu_idx = somehal::smp::early_current_cpu_idx();
     bind_current_cpu(cpu_index(cpu_idx))
         .unwrap_or_else(|error| panic!("failed to bind the primary CPU-local area: {error}"));
     // SAFETY: the primary's CPU-local state is installed. IRQs are still
     // masked, and no secondary or boot resource consumer can run yet.
     unsafe { somehal::initialize_boot_resources() };
-    // SAFETY: final someboot entry already installed this image's stack,
-    // exception vectors and page tables; binding above replaced CPU-local state.
-    // No platform memory cache or runtime allocator has been initialized yet.
+    // SAFETY: someboot installed the final stack, exception vectors and
+    // page tables, and this function bound the CPU-local area above. No
+    // platform memory cache or runtime allocator is initialized yet.
     unsafe { somehal::mem::complete_boot_takeover() };
+
     ax_plat::call_main(cpu_idx, args)
 }
+
+use ax_memory_addr::VirtAddr;
+use somehal::{
+    KernelOp,
+    setup::{CpuBindError, CpuIndex, MapError, MmioAddr, MmioOp, MmioRaw},
+};
 
 #[somehal::secondary_entry]
 fn secondary_main() {
@@ -101,10 +101,24 @@ impl KernelOp for Kernel {
 
 impl MmioOp for Kernel {
     fn ioremap(&self, addr: MmioAddr, size: usize) -> Result<MmioRaw, MapError> {
+        #[cfg(target_arch = "riscv32")]
+        {
+            let base = addr.as_usize();
+            base.checked_add(size)
+                .filter(|_| size != 0)
+                .ok_or(MapError::Invalid)?;
+            let pointer = core::ptr::NonNull::new(base as *mut u8).ok_or(MapError::Invalid)?;
+            // SAFETY: RV32 M-mode retains an identity mapping of platform MMIO.
+            return Ok(unsafe { MmioRaw::new(addr, pointer, size) });
+        }
+        #[cfg(not(target_arch = "riscv32"))]
         axklib::mmio::op().ioremap(addr, size)
     }
 
     fn iounmap(&self, mmio: &MmioRaw) {
+        #[cfg(not(target_arch = "riscv32"))]
         axklib::mmio::op().iounmap(mmio);
+        #[cfg(target_arch = "riscv32")]
+        let _ = mmio;
     }
 }

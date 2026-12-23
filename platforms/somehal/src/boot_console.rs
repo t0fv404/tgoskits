@@ -1,9 +1,12 @@
-use rdrive::{DeviceId, Fdt, probe::acpi::AcpiResourceAddress};
+#[cfg(not(target_arch = "riscv32"))]
+use rdrive::probe::acpi::AcpiResourceAddress;
+use rdrive::{DeviceId, Fdt};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ConsoleSpec {
     HardwareSerial(usize),
     RockchipFiq(usize),
+    #[cfg(not(target_arch = "riscv32"))]
     AcpiSerial(Option<AcpiResourceAddress>),
     VirtualTty,
 }
@@ -32,6 +35,7 @@ fn device_id_from_bootargs(cmdline: Option<&str>) -> Result<DeviceId, ConsoleDev
         cmdline,
         device_id_from_serial_index,
         device_id_from_rockchip_fiq_index,
+        #[cfg(not(target_arch = "riscv32"))]
         rdrive::acpi_resource_address_to_device_id,
     )
 }
@@ -40,7 +44,9 @@ fn device_id_from_bootargs_with(
     cmdline: Option<&str>,
     serial_device_id: impl Fn(usize) -> Option<DeviceId>,
     rockchip_fiq_device_id: impl Fn(usize) -> Option<DeviceId>,
-    acpi_address_device_id: impl Fn(AcpiResourceAddress) -> Option<DeviceId>,
+    #[cfg(not(target_arch = "riscv32"))] acpi_address_device_id: impl Fn(
+        AcpiResourceAddress,
+    ) -> Option<DeviceId>,
 ) -> Result<DeviceId, ConsoleDeviceIdError> {
     let cmdline = cmdline.ok_or(ConsoleDeviceIdError::NotSpecified)?;
     let mut has_console_spec = false;
@@ -55,6 +61,7 @@ fn device_id_from_bootargs_with(
             ConsoleSpec::RockchipFiq(index) => {
                 last_hardware_device = Some(rockchip_fiq_device_id(index));
             }
+            #[cfg(not(target_arch = "riscv32"))]
             ConsoleSpec::AcpiSerial(address) => {
                 last_hardware_device = Some(address.and_then(&acpi_address_device_id));
             }
@@ -80,7 +87,10 @@ fn console_specs(cmdline: &str) -> impl Iterator<Item = ConsoleSpec> + '_ {
 fn parse_console_spec(spec: &str) -> Option<ConsoleSpec> {
     let name = spec.split(',').next().unwrap_or(spec);
     if name == "uart" || name == "uart8250" {
+        #[cfg(not(target_arch = "riscv32"))]
         return Some(ConsoleSpec::AcpiSerial(parse_acpi_serial_address(spec)));
+        #[cfg(target_arch = "riscv32")]
+        return Some(ConsoleSpec::VirtualTty);
     }
 
     if name == "tty"
@@ -98,6 +108,7 @@ fn parse_console_spec(spec: &str) -> Option<ConsoleSpec> {
         .or_else(|| parse_number_suffix(name, "ttyFIQ").map(ConsoleSpec::RockchipFiq))
 }
 
+#[cfg(not(target_arch = "riscv32"))]
 fn parse_acpi_serial_address(spec: &str) -> Option<AcpiResourceAddress> {
     let mut fields = spec.split(',');
     let name = fields.next()?;
@@ -162,7 +173,10 @@ fn device_id_from_rockchip_fiq_index(index: usize) -> Option<DeviceId> {
 }
 
 fn device_id_from_acpi_spcr() -> Option<DeviceId> {
-    rdrive::acpi_spcr_console_device_id()
+    #[cfg(not(target_arch = "riscv32"))]
+    return rdrive::acpi_spcr_console_device_id();
+    #[cfg(target_arch = "riscv32")]
+    None
 }
 
 fn device_id_from_fdt_stdout() -> Option<DeviceId> {

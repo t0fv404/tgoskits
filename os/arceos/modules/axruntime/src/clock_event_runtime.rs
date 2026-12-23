@@ -5,10 +5,11 @@
 //! mutable endpoint; remote producers publish scheduler deadlines through
 //! ax-task and let the owning CPU reconcile them here.
 
-use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, Ordering};
 
 #[cfg(feature = "scheduler-tick-pause")]
 use ax_task::thread::{ThreadId, current::current_thread_id};
+use portable_atomic::AtomicU64;
 
 static PERIODIC_TICKS: AtomicU64 = AtomicU64::new(0);
 const COUNT_PERIODIC_TICKS: bool =

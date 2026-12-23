@@ -26,6 +26,7 @@ platform = [
 smp = ["platform"]
 
 [dependencies]
+portable-atomic.workspace = true
 ax-memory-addr = { workspace = true, optional = true }
 ax-lazyinit = { workspace = true, optional = true }
 bitflags = { version = "2.6", optional = true }
@@ -36,8 +37,11 @@ const-str = "1.0"
 ax-plat-macros = { workspace = true }
 ax-sync = { workspace = true, optional = true }
 ax-percpu = { workspace = true, optional = true }
-rdrive = { workspace = true, optional = true }
+rdrive = { workspace = true, default-features = false, optional = true }
 thiserror = { workspace = true, optional = true }
 
 [package.metadata.docs.rs]
 all-features = true
+
+[target.'cfg(not(target_arch = "riscv32"))'.dependencies]
+rdrive = { workspace = true, features = ["acpi"], optional = true }

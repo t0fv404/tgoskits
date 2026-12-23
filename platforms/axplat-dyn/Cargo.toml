@@ -26,18 +26,20 @@ hv = ["somehal/hv"]
 thead-mae = ["somehal/thead-mae", "ax-cpu/riscv-thead-mae"]
 
 [dependencies]
+portable-atomic.workspace = true
+
 anyhow = { workspace = true }
 ax-cpu.workspace = true
 cpu-local.workspace = true
-ax-driver.workspace = true
+ax-driver = { workspace = true, default-features = false }
 ax-lazyinit.workspace = true
-axklib = { workspace = true, features = ["buddy-slab"] }
+axklib.workspace = true
 ax-plat = { workspace = true, features = ["platform"] }
 heapless = "0.9"
 log.workspace = true
 ax-memory-addr.workspace = true
 ax-percpu.workspace = true
-rdrive.workspace = true
+rdrive = { workspace = true, default-features = false }
 someboot.workspace = true
 somehal.workspace = true
 thiserror.workspace = true
@@ -47,3 +49,11 @@ platform = "dyn"
 arch = "aarch64"
 crate = "axplat_dyn"
 dynamic = true
+
+[target.'cfg(target_arch = "riscv32")'.dependencies]
+someboot = { workspace = true, features = ["riscv32"] }
+
+[target.'cfg(not(target_arch = "riscv32"))'.dependencies]
+axklib = { workspace = true, features = ["buddy-slab"] }
+rdrive = { workspace = true, features = ["acpi"] }
+ax-driver = { workspace = true, features = ["acpi"] }

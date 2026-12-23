@@ -2,13 +2,13 @@ use core::sync::atomic::fence;
 
 use super::*;
 
-const REQUEST_PREEMPT: u64 = 1 << 0;
-const REQUEST_OWNER_WORK: u64 = 1 << 1;
-const REQUEST_PREEMPT_LAZY: u64 = 1 << 2;
-const REQUEST_REASON_MASK: u64 = REQUEST_PREEMPT | REQUEST_PREEMPT_LAZY | REQUEST_OWNER_WORK;
-const REQUEST_IDLE_POLLING: u64 = 1 << 3;
-const REQUEST_PARK_PREEMPT_DEFERRED: u64 = 1 << 4;
-const REQUEST_PARK_PREEMPT_LAZY_DEFERRED: u64 = 1 << 5;
+const REQUEST_PREEMPT: usize = 1 << 0;
+const REQUEST_OWNER_WORK: usize = 1 << 1;
+const REQUEST_PREEMPT_LAZY: usize = 1 << 2;
+const REQUEST_REASON_MASK: usize = REQUEST_PREEMPT | REQUEST_PREEMPT_LAZY | REQUEST_OWNER_WORK;
+const REQUEST_IDLE_POLLING: usize = 1 << 3;
+const REQUEST_PARK_PREEMPT_DEFERRED: usize = 1 << 4;
+const REQUEST_PARK_PREEMPT_LAZY_DEFERRED: usize = 1 << 5;
 const DEFERRED_SCHEDULER_WORK_OFFLINE_INVARIANT: u32 = 0x4453_574f;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -35,7 +35,7 @@ pub(crate) enum RescheduleKind {
 }
 
 impl RescheduleKind {
-    const fn request_bit(self) -> u64 {
+    const fn request_bit(self) -> usize {
         match self {
             Self::Immediate => REQUEST_PREEMPT,
             Self::Lazy => REQUEST_PREEMPT_LAZY,
@@ -54,7 +54,7 @@ pub(crate) enum SchedulerRequestScope {
 }
 
 impl SchedulerRequestScope {
-    const fn claim_mask(self) -> u64 {
+    const fn claim_mask(self) -> usize {
         match self {
             Self::Immediate => REQUEST_PREEMPT | REQUEST_OWNER_WORK,
             Self::All => REQUEST_REASON_MASK,
@@ -104,17 +104,17 @@ impl SchedulerRequestClaim {
 
 #[derive(Debug)]
 pub(super) struct SchedulerRequestState {
-    request: AtomicU64,
+    request: AtomicUsize,
 }
 
 impl SchedulerRequestState {
     pub(super) const fn new() -> Self {
         Self {
-            request: AtomicU64::new(0),
+            request: AtomicUsize::new(0),
         }
     }
 
-    fn publish(&self, reason: u64) -> Option<u64> {
+    fn publish(&self, reason: usize) -> Option<usize> {
         debug_assert_ne!(reason & REQUEST_REASON_MASK, 0);
         let mut observed = self.request.load(Ordering::Acquire);
         loop {
@@ -146,7 +146,7 @@ impl SchedulerRequestState {
         }
     }
 
-    fn publish_remote(&self, reason: u64) -> Option<u64> {
+    fn publish_remote(&self, reason: usize) -> Option<usize> {
         let published = self.publish(reason);
         if reason & (REQUEST_PREEMPT | REQUEST_OWNER_WORK) == 0 {
             return published;
@@ -162,7 +162,7 @@ impl SchedulerRequestState {
         published.or_else(|| Some(self.request.load(Ordering::Acquire)))
     }
 
-    fn publish_rq_delivery(&self, reason: u64) -> Option<u64> {
+    fn publish_rq_delivery(&self, reason: usize) -> Option<usize> {
         // Unlike Linux's task-owned TIF_NEED_RESCHED, this CPU-global bit can
         // survive the physical edge that first carried it. Each fresh rq
         // decision must therefore retry delivery for immediate or owner work.
@@ -408,13 +408,16 @@ impl CpuRemote {
         Self::scheduler_request_publication(previous)
     }
 
-    fn publish_scheduler_request_owned(&self, reason: u64) -> Option<SchedulerRequestPublication> {
+    fn publish_scheduler_request_owned(
+        &self,
+        reason: usize,
+    ) -> Option<SchedulerRequestPublication> {
         self.scheduler_request
             .publish(reason)
             .map(Self::scheduler_request_publication)
     }
 
-    fn scheduler_request_publication(previous: u64) -> SchedulerRequestPublication {
+    fn scheduler_request_publication(previous: usize) -> SchedulerRequestPublication {
         let delivery = if previous & REQUEST_IDLE_POLLING != 0 {
             SchedulerRequestDelivery::PollingOwner
         } else {

@@ -106,16 +106,18 @@ pub fn reserved_percpu_layout() -> Option<PerCpuDataLayout> {
 /// Only the boot CPU may call this, once, after constructing the typed CPU-local
 /// data in the reserved areas. No secondary CPU or local IRQ handler may access
 /// boot metadata until after this function returns.
-#[cfg(not(riscv32_flat))]
 pub(crate) unsafe fn publish_percpu_layout() {
     let cpu_count = allocated_cpu_count();
     assert_eq!(runtime_cpu_count(), 0, "CPU areas already published");
     initialize_runtime_metadata();
+    #[cfg(not(riscv32_flat))]
     let allocation = cpu_area_region();
+    #[cfg(not(riscv32_flat))]
     let allocation_size = allocation
         .end
         .checked_sub(allocation.start)
         .expect("reserved per-CPU range must remain ordered");
+    #[cfg(not(riscv32_flat))]
     dcache_range(
         DCacheOp::CleanInvalidate,
         cpu_area_phys_to_virt(allocation.start),
@@ -492,12 +494,17 @@ fn set_cpu_area_region(start: usize, size: usize, cpu_count: usize) {
     }
 }
 
-#[cfg(not(riscv32_flat))]
 fn initialize_runtime_metadata() {
-    let entry_phys =
-        crate::mem::virt_to_phys(crate::entry::secondary_entry as *const () as *const u8);
-    let entry_virt = crate::mem::__kimage_va(entry_phys) as usize;
+    #[cfg(not(riscv32_flat))]
+    let entry_virt = {
+        let entry_phys =
+            crate::mem::virt_to_phys(crate::entry::secondary_entry as *const () as *const u8);
+        crate::mem::__kimage_va(entry_phys) as usize
+    };
+    #[cfg(riscv32_flat)]
+    let entry_virt = 0;
     let cpu_ids = cpu_iter::cpu_id_list();
+    #[cfg(not(riscv32_flat))]
     let capacities = cpu_ids
         .capacity_fdt(crate::fdt::fdt_base)
         .and_then(|fdt| crate::fdt::CpuCapacities::from_fdt(fdt, cpu_ids.clone()));
@@ -514,10 +521,19 @@ fn initialize_runtime_metadata() {
             entry_virt,
             boot_table_paddr: 0,
             primary_table_paddr: 0,
-            capacity: capacities
-                .as_ref()
-                .and_then(|caps| caps.get(hardware_id))
-                .unwrap_or(crate::fdt::CPU_CAPACITY_SCALE),
+            capacity: {
+                #[cfg(not(riscv32_flat))]
+                {
+                    capacities
+                        .as_ref()
+                        .and_then(|caps| caps.get(hardware_id))
+                        .unwrap_or(crate::fdt::CPU_CAPACITY_SCALE)
+                }
+                #[cfg(riscv32_flat)]
+                {
+                    1024
+                }
+            },
         };
         let meta_va = phys_to_virt(meta_start);
         debug_assert_eq!((meta_va as usize) % meta_align(), 0);

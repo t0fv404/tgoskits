@@ -2,10 +2,11 @@
 
 use core::{
     marker::PhantomData,
-    sync::atomic::{AtomicU8, AtomicU64, Ordering},
+    sync::atomic::{AtomicU8, Ordering},
 };
 
 use ax_task::thread::{TaskError, current};
+use portable_atomic::AtomicU64;
 
 static OWNER: AtomicU64 = AtomicU64::new(0);
 static FAILURE: AtomicU8 = AtomicU8::new(0);
@@ -97,7 +98,7 @@ pub(super) fn record(event: CreationEvent) -> bool {
         return false;
     }
     EVENTS
-        .try_update(Ordering::AcqRel, Ordering::Acquire, |events| {
+        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |events| {
             (events >> 60 == 0).then_some((events << 4) | event as u64)
         })
         .expect("creation probe event capacity exhausted");

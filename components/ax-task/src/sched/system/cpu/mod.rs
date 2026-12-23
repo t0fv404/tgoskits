@@ -14,7 +14,7 @@ use core::{
     ops::Deref,
     pin::Pin,
     ptr::NonNull,
-    sync::atomic::{AtomicBool, AtomicU8, AtomicU16, AtomicU64, AtomicUsize, Ordering},
+    sync::atomic::{AtomicBool, AtomicU8, AtomicU16, AtomicUsize, Ordering},
 };
 
 pub(crate) use clock::{RqTaskTime, RunQueueClock, RunQueueClockSnapshot};
@@ -30,6 +30,7 @@ pub(crate) use local::{
     HardTimerServiceClaim, HardTimerServiceStep, KtimerServiceClaim,
     SchedulerDeadlineDerivationSource, SchedulerDeadlineRqObservation, SoftTimerExpireBatch,
 };
+use portable_atomic::AtomicU64;
 use remote::RqCurrentUpdate;
 pub use remote::{CpuLifecycleState, CpuLocalOwnerBorrow, CpuRemote};
 pub(crate) use remote::{

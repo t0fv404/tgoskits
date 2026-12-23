@@ -1,16 +1,17 @@
-//! ARM Generic Timer.
+//! Platform timer conversion and clock-event interfaces.
 
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::{AtomicUsize, Ordering};
 
 use ax_lazyinit::OnceLock;
+use portable_atomic::AtomicU64;
 
 const UNINIT_EPOCH_OFFSET_NANOS: u64 = u64::MAX;
 static EPOCH_OFFSET_NANOS: AtomicU64 = AtomicU64::new(UNINIT_EPOCH_OFFSET_NANOS);
 // The platform timer frequency is fixed for the lifetime of a boot. Cache it
 // after the first conversion so every clock read does not repeat the provider
 // lookup; the arithmetic and saturation semantics remain unchanged.
-const UNINIT_FREQUENCY_HZ: u64 = u64::MAX;
-static TIMER_FREQUENCY_HZ: AtomicU64 = AtomicU64::new(UNINIT_FREQUENCY_HZ);
+const UNINIT_FREQUENCY_HZ: usize = usize::MAX;
+static TIMER_FREQUENCY_HZ: AtomicUsize = AtomicUsize::new(UNINIT_FREQUENCY_HZ);
 static TICKS_TO_NANOS_SCALE: OnceLock<ClockScale> = OnceLock::new();
 
 /// Fixed-point conversion prepared once from the boot-lifetime timer rate.
@@ -63,23 +64,23 @@ impl ClockScale {
 
 #[inline(always)]
 pub(crate) fn current_ticks() -> u64 {
-    somehal::timer::ticks() as _
+    somehal::timer::counter_ticks()
 }
 
 #[inline(always)]
 fn timer_frequency_hz() -> u64 {
     let cached = TIMER_FREQUENCY_HZ.load(Ordering::Acquire);
     if cached != UNINIT_FREQUENCY_HZ {
-        return cached;
+        return cached as u64;
     }
-    let frequency = somehal::timer::freq() as u64;
+    let frequency = somehal::timer::freq();
     let _ = TIMER_FREQUENCY_HZ.compare_exchange(
         UNINIT_FREQUENCY_HZ,
         frequency,
         Ordering::AcqRel,
         Ordering::Acquire,
     );
-    frequency
+    frequency as u64
 }
 
 #[inline(always)]

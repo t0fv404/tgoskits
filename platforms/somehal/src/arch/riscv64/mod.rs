@@ -6,18 +6,20 @@ use crate::{
 mod plic;
 
 use crate::irq_routing::{
-    RISCV_INTERRUPT_BIT, RISCV_S_SOFT_CAUSE, riscv_cpu_local_hwirq_is_runtime_irq,
+    RISCV_INTERRUPT_BIT, RISCV_SOFT_CAUSE, riscv_cpu_local_hwirq_is_runtime_irq,
     riscv_cpu_local_irq_from_raw, riscv_local_irq_raw, riscv_resolve_controller_line,
 };
 
 pub struct Plat;
 
+#[cfg(target_arch = "riscv64")]
 pub(crate) fn take_plic_claim(
     active: &mut plic::ActiveIrq,
 ) -> Option<(usize, core::num::NonZeroU32)> {
     active.take_plic_claim().map(plic::PlicClaim::into_parts)
 }
 
+#[cfg(target_arch = "riscv64")]
 pub(crate) fn complete_deferred_plic_claim(context: usize, source: core::num::NonZeroU32) -> bool {
     plic::complete_deferred_claim(context, source)
 }
@@ -129,7 +131,7 @@ impl PlatOp for Plat {
     }
 
     fn ipi_irq() -> IrqId {
-        IrqId::new(CPU_LOCAL_IRQ_DOMAIN, HwIrq(RISCV_S_SOFT_CAUSE as u32))
+        IrqId::new(CPU_LOCAL_IRQ_DOMAIN, HwIrq(RISCV_SOFT_CAUSE as u32))
     }
 
     fn send_ipi_to_cpu(cpu_id: usize) -> Result<(), IrqError> {

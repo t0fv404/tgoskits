@@ -21,11 +21,9 @@ use alloc::{format, vec::Vec};
     feature = "xhci-mmio"
 ))]
 use dma_api::DmaCoherency;
-use rdrive::{
-    DeviceId,
-    probe::{OnProbeError, acpi::AcpiInfo},
-    register::FdtInfo,
-};
+#[cfg(feature = "acpi")]
+use rdrive::probe::acpi::AcpiInfo;
+use rdrive::{DeviceId, probe::OnProbeError, register::FdtInfo};
 
 use crate::{BindingInfo, BindingIrq};
 
@@ -176,12 +174,12 @@ pub(crate) const fn platform_default_dma_coherency() -> DmaCoherency {
     }
 }
 
-#[cfg(feature = "net")]
+#[cfg(all(feature = "acpi", feature = "net"))]
 pub(crate) fn dma_coherency_from_acpi(info: &AcpiInfo<'_>) -> Result<DmaCoherency, OnProbeError> {
     dma_coherency_from_acpi_cca(info.dma_coherent())
 }
 
-#[cfg(any(test, feature = "net", feature = "pci"))]
+#[cfg(all(feature = "acpi", any(test, feature = "net", feature = "pci")))]
 pub(crate) fn dma_coherency_from_acpi_cca(
     firmware_value: Option<bool>,
 ) -> Result<DmaCoherency, OnProbeError> {
@@ -239,12 +237,14 @@ pub fn binding_irq_from_named_fdt_interrupt(
     )?))
 }
 
+#[cfg(feature = "acpi")]
 pub fn binding_info_from_acpi(info: &AcpiInfo<'_>) -> Result<BindingInfo, OnProbeError> {
     Ok(BindingInfo::with_binding_irq(
         info.irq_route().map(BindingIrq::from),
     ))
 }
 
+#[cfg(feature = "acpi")]
 pub fn binding_info_from_acpi_route(
     _path: &str,
     route: Option<rdrive::probe::acpi::AcpiGsiRoute>,
@@ -323,6 +323,7 @@ mod dma_coherency_unit_tests {
     }
 
     #[test]
+    #[cfg(feature = "acpi")]
     fn explicit_acpi_cca_overrides_architecture_default() {
         assert_eq!(
             super::dma_coherency_from_acpi_cca(Some(true)).unwrap(),
@@ -335,6 +336,7 @@ mod dma_coherency_unit_tests {
     }
 
     #[test]
+    #[cfg(feature = "acpi")]
     fn missing_acpi_cca_follows_linux_architecture_contract() {
         let result = super::dma_coherency_from_acpi_cca(None);
         if cfg!(target_arch = "aarch64") {

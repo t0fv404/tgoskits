@@ -148,6 +148,7 @@ exclude = [
 
 [workspace.dependencies]
 acpi = "=7.0.0-pre2"
+portable-atomic = { version = "1.15", default-features = false, features = ["fallback"] }
 cc = "1"
 ax-sched = { path = "components/axsched", version = "0.5.11" }
 # Local workspace crates
@@ -173,7 +174,7 @@ ax-gpu = { version = "0.1", path = "os/arceos/modules/axgpu" }
 ax-drm = { version = "0.1", path = "os/arceos/modules/axdrm" }
 kdrm-core = { version = "0.1", path = "components/kdrm-core" }
 drm-kapi = { version = "0.1", path = "components/drm-kapi" }
-ax-driver = { version = "0.18", path = "drivers/ax-driver" }
+ax-driver = { version = "0.18", path = "drivers/ax-driver", default-features = false }
 virtio-drivers = { version = "0.13.0", default-features = false }
 virtio-gpu = { version = "0.1", path = "drivers/gpu/virtio-gpu" }
 ax-block = { version = "0.1", path = "fs/ax-block" }
@@ -281,7 +282,7 @@ motorcomm-yt6801 = { version = "0.1", path = "drivers/net/motorcomm-yt6801" }
 rockchip-pm = { version = "0.4", path = "drivers/soc/rockchip/rockchip-pm" }
 rockchip-soc = { version = "0.4", path = "drivers/soc/rockchip/rockchip-soc" }
 sg2002-tpu = { version = "0.4", path = "drivers/tpu/sg2002-tpu" }
-rdrive = { version = "0.25", path = "drivers/rdrive" }
+rdrive = { version = "0.25", path = "drivers/rdrive", default-features = false }
 rdrive-macros = { version = "0.4", path = "drivers/rdrive-macros" }
 rsext4 = { version = "0.9", path = "fs/rsext4" }
 scope-local = { version = "0.6", path = "components/scope-local" }

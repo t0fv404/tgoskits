@@ -1,0 +1,6 @@
+package = "arceos-bare-hello"
+target = "riscv32imac-unknown-none-elf"
+freestanding = true
+max_cpu_num = 1
+features = ["runtime-smoke", "ax-alloc/global-allocator", "ax-alloc/buddy-slab"]
+rustflags = ["--cfg", "portable_atomic_unsafe_assume_privileged", "-Clink-args=-Truntime-sections.x"]

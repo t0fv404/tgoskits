@@ -1,8 +1,6 @@
 //! Runtime-owned address-space tokens and per-CPU active-mm state.
 
 use alloc::{boxed::Box, sync::Arc};
-#[cfg(feature = "qperf-metrics")]
-use core::sync::atomic::AtomicU64;
 use core::{
     marker::PhantomData,
     mem::align_of,
@@ -23,6 +21,8 @@ use ax_task::{
     },
     thread::TaskError,
 };
+#[cfg(feature = "qperf-metrics")]
+use portable_atomic::AtomicU64;
 
 use super::mm_activation::UserAddressSpaceOwner;
 #[cfg(feature = "uspace")]

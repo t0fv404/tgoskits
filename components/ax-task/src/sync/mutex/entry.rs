@@ -1,4 +1,9 @@
-use core::sync::atomic::{AtomicU64, Ordering};
+#[cfg(target_has_atomic = "64")]
+use core::sync::atomic::AtomicU64;
+use core::sync::atomic::Ordering;
+
+#[cfg(not(target_has_atomic = "64"))]
+use portable_atomic::AtomicU64;
 
 /// Result of one owner-word PI-mutex fast attempt.
 pub(crate) enum FastLockAttempt {

@@ -18,9 +18,9 @@ pub use mmu::{MemAttributes, PteConfig};
 #[cfg(not(riscv32_flat))]
 pub use page_table_generic::*;
 
-use crate::boot_cell::BootCell;
 #[cfg(not(riscv32_flat))]
-use crate::{ArchTrait, DCacheOp, arch::Arch, smp::cpu_area_region};
+use crate::smp::cpu_area_region;
+use crate::{ArchTrait, DCacheOp, arch::Arch, boot_cell::BootCell};
 
 pub const KB: usize = 1024;
 pub const MB: usize = 1024 * KB;
@@ -133,13 +133,11 @@ pub fn vm_load_offset() -> isize {
 }
 
 /// RAM 物理地址应当转换为的内核虚拟地址
-#[cfg(not(riscv32_flat))]
 pub fn __va(paddr: usize) -> *mut u8 {
     crate::arch::Arch::_va(paddr)
 }
 
 /// IO 物理地址应当转换为的内核虚拟地址
-#[cfg(not(riscv32_flat))]
 pub fn __io(paddr: usize) -> *mut u8 {
     crate::arch::Arch::_io(paddr)
 }
@@ -153,7 +151,6 @@ pub fn cpu_area_phys_to_virt(paddr: usize) -> *mut u8 {
 }
 
 /// kernel image 物理地址转换为内核虚拟地址
-#[cfg(not(riscv32_flat))]
 pub(crate) fn __kimage_va(paddr: usize) -> *mut u8 {
     (paddr as isize - vm_load_offset()) as usize as *mut u8
 }
@@ -167,22 +164,18 @@ pub fn memory_map() -> &'static [MemoryDescriptor] {
     MEMORY_MAP.as_slice()
 }
 
-#[cfg(not(riscv32_flat))]
 pub fn dcache_range(op: DCacheOp, addr: *const u8, size: usize) {
     Arch::dcache_range(op, addr as _, size);
 }
 
-#[cfg(not(riscv32_flat))]
 pub fn dma_coherent_before_map_uncached(addr: *const u8, size: usize) {
     Arch::dma_coherent_before_map_uncached(addr as _, size);
 }
 
-#[cfg(not(riscv32_flat))]
 pub fn dma_coherent_before_unmap_uncached(addr: *const u8, size: usize) {
     Arch::dma_coherent_before_unmap_uncached(addr as _, size);
 }
 
-#[cfg(not(riscv32_flat))]
 pub fn dma_coherent_after_mapping_update() {
     Arch::dma_coherent_after_mapping_update();
 }
@@ -207,7 +200,6 @@ pub fn phys_to_virt(paddr: usize) -> *mut u8 {
     paddr as *mut u8
 }
 
-#[cfg(not(riscv32_flat))]
 pub fn virt_to_phys(vaddr: *const u8) -> usize {
     crate::arch::Arch::virt_to_phys(vaddr)
 }
@@ -482,7 +474,6 @@ pub(crate) fn covers_range(
         && entries.next().is_none()
 }
 
-#[cfg(not(riscv32_flat))]
 pub fn virtual_address_space() -> Result<VirtualAddressSpaceLayout, VirtualAddressSpaceError> {
     Arch::virtual_address_space()
 }

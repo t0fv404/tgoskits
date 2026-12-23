@@ -30,6 +30,7 @@ cfg_select! {
         pub use boot_payload::{Initramfs, InitramfsPages, InitramfsRange, take_boot_initramfs};
         pub use cmdline::cmdline;
         pub use entropy::boot_entropy;
+        pub use entry::initialize_primary_runtime;
         pub use fdt::{fdt_addr, fdt_addr_phys, platform_name};
     }
     _ => {}
@@ -39,10 +40,10 @@ cfg_select! {
 #[path = "arch/riscv32/mod.rs"]
 pub mod riscv32;
 #[cfg(riscv32_flat)]
-use riscv32 as arch;
+pub use riscv32 as arch;
 
 cfg_select! {
-    all(not(target_os = "uefi"), not(riscv32_flat)) => {
+    not(target_os = "uefi") => {
         #[cfg(target_arch = "loongarch64")]
         #[path = "arch/loongarch64/mod.rs"]
         pub mod arch;
@@ -59,18 +60,21 @@ cfg_select! {
         #[path = "arch/riscv64/mod.rs"]
         pub mod arch;
 
+        #[cfg(not(riscv32_flat))]
         mod acpi;
         #[cfg(efi)]
         mod efi_stub;
+        #[cfg(not(riscv32_flat))]
         mod elf;
+        #[cfg(not(riscv32_flat))]
         mod err;
         pub mod irq;
         pub mod power;
 
         pub mod timer;
 
+        #[cfg(not(riscv32_flat))]
         pub use acpi::rsdp_addr_phys;
-        pub use entry::initialize_primary_runtime;
 
         /// Firmware system table retained for use with the final kernel mapping.
         #[doc(hidden)]
@@ -112,6 +116,7 @@ cfg_select! {
 
         #[allow(unused)]
         pub trait ArchTrait {
+            #[cfg(not(riscv32_flat))]
             type P: TableMeta;
             type Console: console::ArchConsoleOps;
 
@@ -180,6 +185,11 @@ cfg_select! {
 
             /// Get the current timer tick count
             fn systimer_tick() -> usize;
+
+            /// Reads the complete counter when its width exceeds a machine word.
+            fn systimer_counter() -> u64 {
+                Self::systimer_tick() as u64
+            }
 
             fn dcache_range(op: DCacheOp, addr: usize, size: usize);
 
@@ -297,6 +307,7 @@ cfg_select! {
         /// Call once with local IRQs masked, after installing the primary page
         /// table and before any secondary can access its boot metadata.
         pub unsafe fn post_allocator() {
+            #[cfg(not(riscv32_flat))]
             smp::finalize_secondary_boot_metadata();
         }
 
@@ -348,6 +359,12 @@ fn prime_entry() -> ! {
         println!("Trap vector at {:#x}", arch::Arch::trap_addr());
     }
 
+    #[cfg(riscv32_flat)]
+    // SAFETY: the single boot hart retains the final identity mapping with IRQs masked.
+    unsafe {
+        console::finish_relocation()
+    };
+
     mem::memory_map_setup();
     mem::print_memory_map();
 
@@ -360,4 +377,9 @@ fn prime_entry() -> ! {
     println!("Jumping to main entry point at {entry:#x} with SP {sp:#x}");
 
     arch::Arch::jump_to(entry, sp)
+}
+
+#[cfg(riscv32_flat)]
+pub fn rsdp_addr_phys() -> Option<usize> {
+    None
 }

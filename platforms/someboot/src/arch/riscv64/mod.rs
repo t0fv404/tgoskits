@@ -29,9 +29,7 @@ const DEFAULT_TIMEBASE_FREQ: usize = 10_000_000;
 static TIMEBASE_FREQ: BootCell<usize> = BootCell::new(DEFAULT_TIMEBASE_FREQ);
 
 fn initialize_timebase() {
-    let frequency = sbi::detect_timebase_frequency()
-        .filter(|&value| value != 0)
-        .unwrap_or(DEFAULT_TIMEBASE_FREQ);
+    let frequency = crate::fdt::timebase_frequency().unwrap_or(DEFAULT_TIMEBASE_FREQ);
     // SAFETY: the primary reads the final FDT before starting any secondary.
     unsafe { TIMEBASE_FREQ.update(|saved| *saved = frequency) };
 }

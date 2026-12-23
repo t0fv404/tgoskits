@@ -4,6 +4,7 @@ use alloc::string::String;
 #[cfg(any(
     target_arch = "loongarch64",
     target_arch = "riscv64",
+    target_arch = "riscv32",
     target_arch = "x86_64",
 ))]
 use ax_hal::irq::CPU_LOCAL_IRQ_DOMAIN;
@@ -11,6 +12,7 @@ use ax_hal::irq::CPU_LOCAL_IRQ_DOMAIN;
     target_arch = "aarch64",
     target_arch = "loongarch64",
     target_arch = "riscv64",
+    target_arch = "riscv32",
     target_arch = "x86_64",
 ))]
 use ax_hal::irq::HwIrq;
@@ -50,7 +52,8 @@ fn resolve_binding_irq_source(source: ax_driver::BindingIrqSource) -> Result<Irq
 #[cfg(any(
     target_arch = "aarch64",
     target_arch = "loongarch64",
-    target_arch = "riscv64"
+    target_arch = "riscv64",
+    target_arch = "riscv32"
 ))]
 fn resolve_fdt_irq_spec(spec: ax_driver::FdtIrqSpec) -> Result<IrqId, IrqError> {
     let mut intc = rdrive::get::<rdif_intc::Intc>(spec.controller)
@@ -65,7 +68,8 @@ fn resolve_fdt_irq_spec(spec: ax_driver::FdtIrqSpec) -> Result<IrqId, IrqError> 
 #[cfg(not(any(
     target_arch = "aarch64",
     target_arch = "loongarch64",
-    target_arch = "riscv64"
+    target_arch = "riscv64",
+    target_arch = "riscv32"
 )))]
 fn resolve_fdt_irq_spec(_spec: ax_driver::FdtIrqSpec) -> Result<IrqId, IrqError> {
     Err(IrqError::Unsupported)
@@ -91,7 +95,7 @@ pub fn resolve_percpu_irq(irq: usize) -> IrqId {
     target_arch = "x86_64"
 )))]
 pub fn resolve_percpu_irq(irq: usize) -> IrqId {
-    #[cfg(target_arch = "riscv64")]
+    #[cfg(any(target_arch = "riscv32", target_arch = "riscv64"))]
     {
         const RISCV_INTERRUPT_BIT: usize = 1usize << (usize::BITS as usize - 1);
 

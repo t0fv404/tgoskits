@@ -9,18 +9,25 @@ use rdrive::{
     probe::{OnProbeError, fdt::NodeType},
     register::{FdtInfo, ProbeFdt},
 };
+#[cfg(target_arch = "riscv32")]
+use riscv::register::mie;
+#[cfg(target_arch = "riscv64")]
 use riscv::register::{sie, sip};
+#[cfg(target_arch = "riscv64")]
 use sbi_rt::HartMask;
 
 use crate::{
     common::ioremap,
     irq_routing::{
-        RISCV_S_EXT_IRQ, RISCV_S_SOFT_IRQ, RISCV_S_TIMER_IRQ, RiscvTrapIrq, classify_riscv_trap,
+        RISCV_EXT_IRQ, RISCV_SOFT_IRQ, RISCV_TIMER_IRQ, RiscvTrapIrq, classify_riscv_trap,
         riscv_plic_hwirq_from_source, riscv_source_from_plic_hwirq,
     },
 };
 
-const SUPERVISOR_EXTERNAL_INTERRUPT: u32 = 9;
+#[cfg(target_arch = "riscv64")]
+const PLIC_EXTERNAL_INTERRUPT: u32 = 9;
+#[cfg(target_arch = "riscv32")]
+const PLIC_EXTERNAL_INTERRUPT: u32 = 11;
 const DEFAULT_PRIORITY: u32 = 1;
 const DEFAULT_PLIC_SIZE: usize = 0x400_0000;
 
@@ -41,36 +48,15 @@ module_driver!(
 );
 
 pub fn systick_irq() -> rdrive::IrqId {
-    RISCV_S_TIMER_IRQ.into()
+    RISCV_TIMER_IRQ.into()
 }
 
 pub fn local_irq_set_enable(irq: rdrive::IrqId, enable: bool) -> Result<(), crate::irq::IrqError> {
     let raw: usize = irq.into();
     match raw {
-        RISCV_S_TIMER_IRQ => unsafe {
-            if enable {
-                sie::set_stimer();
-            } else {
-                sie::clear_stimer();
-            }
-            Ok(())
-        },
-        RISCV_S_SOFT_IRQ => unsafe {
-            if enable {
-                sie::set_ssoft();
-            } else {
-                sie::clear_ssoft();
-            }
-            Ok(())
-        },
-        RISCV_S_EXT_IRQ => unsafe {
-            if enable {
-                sie::set_sext();
-            } else {
-                sie::clear_sext();
-            }
-            Ok(())
-        },
+        RISCV_TIMER_IRQ => set_local_interrupt(enable, LocalInterrupt::Timer),
+        RISCV_SOFT_IRQ => set_local_interrupt(enable, LocalInterrupt::Software),
+        RISCV_EXT_IRQ => set_local_interrupt(enable, LocalInterrupt::External),
         other => {
             warn!("unsupported RISC-V local IRQ {other:#x}");
             Err(crate::irq::IrqError::InvalidIrq)
@@ -88,6 +74,42 @@ pub fn irq_set_affinity(
     })
     .flatten()
     .ok_or(crate::irq::IrqError::InvalidIrq)
+}
+
+#[derive(Clone, Copy)]
+enum LocalInterrupt {
+    Timer,
+    Software,
+    External,
+}
+
+fn set_local_interrupt(
+    enable: bool,
+    interrupt: LocalInterrupt,
+) -> Result<(), crate::irq::IrqError> {
+    #[cfg(target_arch = "riscv64")]
+    unsafe {
+        match (interrupt, enable) {
+            (LocalInterrupt::Timer, true) => sie::set_stimer(),
+            (LocalInterrupt::Timer, false) => sie::clear_stimer(),
+            (LocalInterrupt::Software, true) => sie::set_ssoft(),
+            (LocalInterrupt::Software, false) => sie::clear_ssoft(),
+            (LocalInterrupt::External, true) => sie::set_sext(),
+            (LocalInterrupt::External, false) => sie::clear_sext(),
+        }
+    }
+    #[cfg(target_arch = "riscv32")]
+    unsafe {
+        match (interrupt, enable) {
+            (LocalInterrupt::Timer, true) => mie::set_mtimer(),
+            (LocalInterrupt::Timer, false) => mie::clear_mtimer(),
+            (LocalInterrupt::Software, true) => mie::set_msoft(),
+            (LocalInterrupt::Software, false) => mie::clear_msoft(),
+            (LocalInterrupt::External, true) => mie::set_mext(),
+            (LocalInterrupt::External, false) => mie::clear_mext(),
+        }
+    }
+    Ok(())
 }
 
 enum Completion {
@@ -140,15 +162,18 @@ impl Drop for ActiveIrq {
 pub fn begin_irq(raw: usize) -> Option<ActiveIrq> {
     match classify_riscv_trap(raw) {
         RiscvTrapIrq::Timer => Some(ActiveIrq {
-            irq: RISCV_S_TIMER_IRQ.into(),
+            irq: RISCV_TIMER_IRQ.into(),
             completion: Completion::None,
         }),
         RiscvTrapIrq::Ipi => {
+            #[cfg(target_arch = "riscv64")]
             unsafe {
                 sip::clear_ssoft();
             }
+            #[cfg(target_arch = "riscv32")]
+            someboot::riscv32::acknowledge_ipi();
             Some(ActiveIrq {
-                irq: RISCV_S_SOFT_IRQ.into(),
+                irq: RISCV_SOFT_IRQ.into(),
                 completion: Completion::None,
             })
         }
@@ -190,15 +215,17 @@ pub fn secondary_init_intc(cpu_idx: usize) {
 
 pub fn send_ipi_to_cpu(cpu_id: usize) -> Result<(), crate::irq::IrqError> {
     let hart_id = someboot::smp::cpu_idx_to_id(cpu_id).ok_or(crate::irq::IrqError::InvalidCpu)?;
-    // An SBI IPI is only a doorbell. Complete the shared-memory publication
-    // before entering firmware, whose later MMIO/IMSIC operation may otherwise
-    // become visible to the target hart first under RVWMO.
+    // Publish shared interrupt state before ringing the target hart.
     ax_cpu::barrier::data_fence();
-    let res = sbi_rt::send_ipi(HartMask::from_mask_base(1, hart_id));
-    if res.is_ok() {
-        Ok(())
-    } else {
-        Err(crate::irq::IrqError::Controller)
+    #[cfg(target_arch = "riscv64")]
+    {
+        sbi_rt::send_ipi(HartMask::from_mask_base(1, hart_id))
+            .map(|_| ())
+            .map_err(|_| crate::irq::IrqError::Controller)
+    }
+    #[cfg(target_arch = "riscv32")]
+    {
+        someboot::riscv32::send_ipi(hart_id).map_err(|_| crate::irq::IrqError::Controller)
     }
 }
 
@@ -229,7 +256,7 @@ fn probe_plic(probe: ProbeFdt<'_>) -> Result<(), OnProbeError> {
         .unwrap_or(1024) as usize;
     let mut plic = plic;
     plic.disable_all_sources(ndev);
-    let contexts = parse_supervisor_contexts(&info);
+    let contexts = parse_machine_contexts(&info);
     for context in contexts.iter().filter_map(|context| *context) {
         plic.disable_context_sources(context);
     }
@@ -260,7 +287,7 @@ fn probe_plic(probe: ProbeFdt<'_>) -> Result<(), OnProbeError> {
     Ok(())
 }
 
-fn parse_supervisor_contexts(info: &FdtInfo<'_>) -> Vec<Option<usize>> {
+fn parse_machine_contexts(info: &FdtInfo<'_>) -> Vec<Option<usize>> {
     let mut contexts = Vec::new();
     let Some(prop) = info.node.as_node().get_property("interrupts-extended") else {
         return contexts;
@@ -269,7 +296,7 @@ fn parse_supervisor_contexts(info: &FdtInfo<'_>) -> Vec<Option<usize>> {
     let mut reader = prop.as_reader();
     let mut context = 0;
     while let (Some(phandle), Some(interrupt)) = (reader.read_u32(), reader.read_u32()) {
-        if interrupt == SUPERVISOR_EXTERNAL_INTERRUPT
+        if interrupt == PLIC_EXTERNAL_INTERRUPT
             && let Some(cpu_idx) = cpu_idx_from_intc_phandle(info, Phandle::from(phandle))
         {
             if contexts.len() <= cpu_idx {
@@ -297,10 +324,17 @@ fn cpu_idx_from_cpu_node(cpu: &NodeType<'_>) -> Option<usize> {
 }
 
 fn enable_local_interrupts() {
+    #[cfg(target_arch = "riscv64")]
     unsafe {
         sie::set_ssoft();
         sie::set_stimer();
         sie::set_sext();
+    }
+    #[cfg(target_arch = "riscv32")]
+    unsafe {
+        mie::set_msoft();
+        mie::set_mtimer();
+        mie::set_mext();
     }
 }
 
@@ -402,6 +436,7 @@ impl RiscvPlicIrqHandler {
     }
 }
 
+#[cfg(target_arch = "riscv64")]
 pub(super) fn complete_deferred_claim(context: usize, source: NonZeroU32) -> bool {
     let Some(handler) = get_irq_handler() else {
         warn!("RISC-V PLIC IRQ handler is not registered when completing a deferred claim");

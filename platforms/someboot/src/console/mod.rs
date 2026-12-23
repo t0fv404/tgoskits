@@ -27,7 +27,6 @@ use {
     page_table_generic::PagingError,
 };
 
-#[cfg(not(riscv32_flat))]
 type ArchConsole = <crate::arch::Arch as crate::ArchTrait>::Console;
 
 pub trait ArchConsoleOps {
@@ -465,6 +464,17 @@ pub(crate) unsafe fn finish_relocation() {
     }
 }
 
+/// Publishes the unchanged UART mapping before the platform takes ownership.
+///
+/// # Safety
+/// The boot CPU must own the console with local interrupts masked.
+#[cfg(riscv32_flat)]
+pub(crate) unsafe fn finish_relocation() {
+    assert!(BOOT_CONSOLE.state_is(BootConsoleState::BootExclusive));
+    // SAFETY: the single boot hart owns the already-final identity mapping.
+    unsafe { BOOT_CONSOLE.state.store(BootConsoleState::Ready as usize) };
+}
+
 /// Sets or retires EFI boot-services output while the boot CPU owns the console.
 ///
 /// # Safety
@@ -695,12 +705,10 @@ enum EarlyConsole {
     },
 }
 
-#[cfg(not(riscv32_flat))]
 /// Firmware console operations that remain available after boot.
 #[doc(hidden)]
 pub struct FirmwareConsole(());
 
-#[cfg(not(riscv32_flat))]
 impl FirmwareConsole {
     /// Sends bytes using the firmware console's calling context.
     pub fn write_bytes(&self, bytes: &[u8]) -> usize {
@@ -742,7 +750,6 @@ impl BootConsole {
     }
 
     /// Separates a shared firmware console from the exclusive register state.
-    #[cfg(not(riscv32_flat))]
     pub fn take_firmware_console(&mut self) -> Option<FirmwareConsole> {
         #[cfg(target_arch = "riscv64")]
         if matches!(self.output, EarlyConsole::Sbi) {
@@ -798,7 +805,6 @@ impl BootConsole {
     }
 
     /// Enables or disables interrupts for boot console input.
-    #[cfg(not(riscv32_flat))]
     pub fn set_input_irq_enabled(&mut self, enabled: bool) {
         if self.irq_num().is_some() {
             ArchConsole::set_input_irq_enabled(enabled);
@@ -806,7 +812,6 @@ impl BootConsole {
     }
 
     /// Services the selected boot console interrupt.
-    #[cfg(not(riscv32_flat))]
     pub fn handle_irq(&mut self) -> u32 {
         if self.irq_num().is_some() {
             ArchConsole::handle_irq()

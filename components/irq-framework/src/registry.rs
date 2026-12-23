@@ -2,7 +2,7 @@ use alloc::{boxed::Box, vec::Vec};
 use core::{
     cell::UnsafeCell,
     ptr,
-    sync::atomic::{AtomicU64, Ordering},
+    sync::atomic::{AtomicUsize, Ordering},
 };
 
 use crate::{
@@ -17,7 +17,7 @@ use crate::{
 pub struct Registry<O: IrqOps> {
     ops: O,
     lock: MetadataLock,
-    next_id: AtomicU64,
+    next_id: AtomicUsize,
     state: UnsafeCell<RegistryState>,
 }
 
@@ -42,7 +42,7 @@ impl<O: IrqOps> Registry<O> {
         Self {
             ops,
             lock: MetadataLock::new(),
-            next_id: AtomicU64::new(1),
+            next_id: AtomicUsize::new(1),
             state: UnsafeCell::new(RegistryState::new()),
         }
     }
@@ -51,8 +51,11 @@ impl<O: IrqOps> Registry<O> {
     pub fn request(&self, irq: IrqId, mut request: IrqRequest) -> Result<IrqHandle, IrqError> {
         self.validate_request(&request)?;
 
+        let id = self
+            .next_id
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+            .map_err(|_| IrqError::NoMemory)?;
         let snapshot = self.snapshot_and_disable_scope_line(irq, request.scope)?;
-        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let action = Box::new(Action::new(id, &mut request));
         let action = Box::into_raw(action);
         let irq_state = self.lock.lock(&self.ops);

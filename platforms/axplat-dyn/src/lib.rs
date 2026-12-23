@@ -1,5 +1,26 @@
 #![no_std]
 
+//! Runtime-discovered platform interfaces.
+
+#[cfg(all(
+    target_arch = "riscv32",
+    any(
+        feature = "smp",
+        feature = "rtc",
+        feature = "efi",
+        feature = "efi-handoff",
+        feature = "fp-simd",
+        feature = "paging",
+        feature = "tls",
+        feature = "uspace",
+        feature = "hv",
+        feature = "thead-mae",
+    )
+))]
+compile_error!("RV32 currently supports a single-hart integer runtime without paging or TLS");
+
+mod boot;
+
 extern crate alloc;
 extern crate ax_driver as _;
 extern crate somehal;
@@ -10,7 +31,6 @@ extern crate ax_plat;
 #[macro_use]
 extern crate log;
 
-mod boot;
 mod console;
 mod cpu;
 pub mod drivers;

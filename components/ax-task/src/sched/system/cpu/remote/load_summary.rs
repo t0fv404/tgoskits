@@ -277,7 +277,7 @@ impl CpuRemote {
         if self
             .load
             .incoming_migration_demand
-            .try_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
                 current.checked_add(demand)
             })
             .is_err()

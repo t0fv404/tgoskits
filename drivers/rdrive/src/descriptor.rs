@@ -1,8 +1,9 @@
 use alloc::string::String;
 pub use alloc::vec::Vec;
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::Ordering;
 
 use fdt_edit::NodeId;
+use portable_atomic::AtomicU64;
 pub use rdif_base::irq::IrqConfig;
 
 use crate::custom_id;

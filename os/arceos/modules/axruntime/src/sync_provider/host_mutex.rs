@@ -4,17 +4,14 @@
 //! real std blocking and has no scheduler-owned PI state. Native kernel builds
 //! select RuntimeMutexOps; this adapter does not model task scheduling or PI.
 
-use core::{
-    panic::Location,
-    sync::atomic::{AtomicU64, Ordering},
-};
+use core::{panic::Location, sync::atomic::Ordering};
 use std::{
     cell::RefCell,
     collections::{BTreeMap, BTreeSet},
     sync::{Arc, Condvar, Mutex, OnceLock},
 };
 
-use ax_sync::interface::{LockMetadata, MutexStorage};
+use ax_sync::interface::{AtomicU64, LockMetadata, MutexStorage};
 
 struct BlockingMutex {
     held: Mutex<bool>,
@@ -58,7 +55,7 @@ impl BlockingMutex {
     }
 }
 
-static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+static NEXT_ID: portable_atomic::AtomicU64 = portable_atomic::AtomicU64::new(1);
 static MUTEXES: OnceLock<Mutex<BTreeMap<u64, Arc<BlockingMutex>>>> = OnceLock::new();
 
 std::thread_local! {
@@ -74,7 +71,7 @@ fn companion(storage: &MutexStorage) -> (u64, Arc<BlockingMutex>) {
     let mut id = storage.generation().load(Ordering::Acquire);
     if id == 0 {
         id = NEXT_ID
-            .try_update(Ordering::AcqRel, Ordering::Acquire, |id| id.checked_add(1))
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |id| id.checked_add(1))
             .expect("host mutex identity space exhausted");
         storage.generation().store(id, Ordering::Release);
     }

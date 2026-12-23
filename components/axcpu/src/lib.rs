@@ -6,14 +6,18 @@
 #[macro_use]
 extern crate log;
 
-#[macro_use]
+#[cfg(all(target_arch = "riscv32", feature = "riscv32-boot"))]
+extern crate riscv;
+
+#[cfg_attr(not(target_arch = "riscv32"), macro_use)]
 extern crate ax_memory_addr;
 
 pub use ax_memory_addr::{MemoryAddr, PhysAddr, VirtAddr};
 
+mod arch;
+
 #[macro_use]
 pub mod trap;
-
 pub(crate) use trap::TrapOrigin;
 
 #[cfg(feature = "context")]
@@ -22,7 +26,7 @@ mod task_local;
 pub(crate) use task_local::TaskLocalState;
 
 pub mod capability;
-
+#[cfg(not(target_arch = "riscv32"))]
 pub mod paging;
 
 #[cfg(feature = "exception-table")]
@@ -36,7 +40,6 @@ mod uspace_common;
 #[cfg(feature = "uspace")]
 pub(crate) use user_access::UserAccessType;
 
-mod arch;
 pub mod boot;
 pub mod cache;
 pub mod context;
@@ -47,6 +50,7 @@ pub mod timer;
 
 #[cfg(all(target_arch = "aarch64", feature = "pmu"))]
 pub mod pmu;
+#[cfg(not(target_arch = "riscv32"))]
 pub(crate) use arch::current::asm;
 #[cfg(feature = "uspace")]
 pub(crate) use arch::current::uspace;

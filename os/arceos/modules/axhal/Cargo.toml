@@ -46,9 +46,10 @@ default = []
 ipi = []
 
 [dependencies]
+portable-atomic.workspace = true
 axbacktrace.workspace = true
 ax-alloc = { workspace = true, optional = true }
-ax-cpu = { workspace = true, features = ["context"] }
+ax-cpu = { workspace = true, features = ["context", "riscv32-boot"] }
 cpu-local.workspace = true
 ax-plat = { workspace = true, features = ["platform"] }
 ax-lazyinit.workspace = true
@@ -61,9 +62,12 @@ ax-memory-addr.workspace = true
 ax-percpu.workspace = true
 axplat-dyn = { workspace = true, default-features = false }
 page-table-generic = { workspace = true, optional = true }
-rdrive.workspace = true
+rdrive = { workspace = true, default-features = false }
 thiserror.workspace = true
 
 [build-dependencies]
 ax-config.workspace = true
 quote = { workspace = true }
+
+[target.'cfg(not(target_arch = "riscv32"))'.dependencies]
+rdrive = { workspace = true, features = ["acpi"] }

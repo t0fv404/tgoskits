@@ -470,7 +470,7 @@ impl IrqRequest {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct IrqHandle {
     pub(crate) irq: IrqId,
-    pub(crate) id: u64,
+    pub(crate) id: usize,
 }
 
 impl IrqHandle {
@@ -481,6 +481,6 @@ impl IrqHandle {
 
     /// Returns the framework-local action id.
     pub const fn id(self) -> u64 {
-        self.id
+        self.id as u64
     }
 }

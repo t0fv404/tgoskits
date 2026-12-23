@@ -1,14 +1,31 @@
 macro_rules! __asm_macros {
     () => {
-        r#"
+        concat!(
+            core::cfg_select! {
+                target_arch = "riscv32" => ".set __riscv_xlen, 32\n",
+                _ => ".set __riscv_xlen, 64\n",
+            },
+            r#"
         .ifndef XLENB
+        .if __riscv_xlen == 32
+        .equ XLENB, 4
+        .else
         .equ XLENB, 8
+        .endif
 
         .macro LDR rd, rs, off
+            .if XLENB == 4
+            lw \rd, \off*XLENB(\rs)
+            .else
             ld \rd, \off*XLENB(\rs)
+            .endif
         .endm
         .macro STR rs2, rs1, off
+            .if XLENB == 4
+            sw \rs2, \off*XLENB(\rs1)
+            .else
             sd \rs2, \off*XLENB(\rs1)
+            .endif
         .endm
 
         .macro _asm_extable, from, to
@@ -20,6 +37,7 @@ macro_rules! __asm_macros {
         .endm
 
         .endif"#
+        )
     };
 }
 

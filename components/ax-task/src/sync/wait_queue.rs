@@ -2,9 +2,11 @@
 
 use alloc::{collections::VecDeque, sync::Arc};
 use core::{
-    sync::atomic::{AtomicU64, AtomicUsize, Ordering, fence},
+    sync::atomic::{AtomicUsize, Ordering, fence},
     time::Duration,
 };
+
+use portable_atomic::AtomicU64;
 
 use crate::{
     runtime::{
@@ -278,7 +280,7 @@ impl WaitQueue {
             let mut waiters = self.waiters.lock();
             let previous_generation = self
                 .notification_generation
-                .try_update(Ordering::Release, Ordering::Relaxed, |generation| {
+                .fetch_update(Ordering::Release, Ordering::Relaxed, |generation| {
                     generation.checked_add(1)
                 })
                 .unwrap_or_else(|_| panic!("wait-queue notification generation exhausted"));

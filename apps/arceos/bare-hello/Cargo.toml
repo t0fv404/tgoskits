@@ -6,12 +6,21 @@ publish = false
 
 [features]
 paging = ["ax-runtime/paging"]
+runtime-smoke = []
 
 [dependencies]
+ax-alloc.workspace = true
 ax-api.workspace = true
+ax-plat.workspace = true
 ax-runtime.workspace = true
 
 [[package.metadata.clippy.configurations]]
 name = "riscv64-freestanding"
 target = "riscv64gc-unknown-none-elf"
 features = ["paging"]
+
+[[package.metadata.clippy.configurations]]
+name = "riscv32-runtime"
+target = "riscv32imac-unknown-none-elf"
+features = ["runtime-smoke", "ax-alloc/global-allocator", "ax-alloc/buddy-slab"]
+rustflags = ["--cfg", "portable_atomic_unsafe_assume_privileged"]

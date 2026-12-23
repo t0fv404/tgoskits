@@ -5,7 +5,10 @@ edition.workspace = true
 publish = false
 
 [dependencies]
+ax-cpu = { workspace = true, features = ["riscv32-boot"] }
 ax-plat.workspace = true
+ax-percpu.workspace = true
+cpu-local.workspace = true
 fdt-raw.workspace = true
 someboot = { workspace = true, features = ["riscv32"] }
 

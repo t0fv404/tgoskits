@@ -59,6 +59,8 @@ unsafe extern "C" fn primary_entry(_hart_id: usize, fdt_paddr: usize) -> ! {
         kernel_end: (&raw const __kernel_code_end as usize).into(),
         kernel_start_link: crate::consts::VM_LOAD_ADDRESS.into(),
     });
+    super::initialize_timebase();
+    super::initialize_clint();
     crate::prime_entry()
 }
 

@@ -1,11 +1,17 @@
 //! Hidden runtime boundary for the OS-independent lock wrappers.
 
+/// Atomic storage shared with the runtime PI-mutex provider.
+#[cfg(target_has_atomic = "64")]
+pub use core::sync::atomic::AtomicU64;
 use core::{
     cell::UnsafeCell,
     mem::MaybeUninit,
     panic::Location,
-    sync::atomic::{AtomicBool, AtomicPtr, AtomicU8, AtomicU32, AtomicU64, AtomicUsize},
+    sync::atomic::{AtomicBool, AtomicPtr, AtomicU8, AtomicU32, AtomicUsize},
 };
+
+#[cfg(not(target_has_atomic = "64"))]
+pub use portable_atomic::AtomicU64;
 
 /// Do not alter the current execution context.
 pub const CONTEXT_RAW: u8 = 0;

@@ -1,5 +1,12 @@
 //! Scheduler-owned synchronization provider capabilities.
 
+/// Atomic storage for 64-bit PI owners, generations, and waiter sequences.
+#[cfg(target_has_atomic = "64")]
+pub use core::sync::atomic::AtomicU64;
+
+#[cfg(not(target_has_atomic = "64"))]
+pub use portable_atomic::AtomicU64;
+
 pub use crate::{
     runtime::sync::pi::{
         pi_drop_wait_handle, pi_initial_owner_is_on_cpu, pi_mutex_claim, pi_mutex_lock_slow,

@@ -5,13 +5,16 @@ use core::{
     fmt,
     mem::MaybeUninit,
     ptr::NonNull,
-    sync::atomic::{AtomicU8, AtomicU64, Ordering},
+    sync::atomic::{AtomicU8, Ordering},
 };
 
 use super::entry::{FastReleaseAttempt, try_release_current_owner_word};
-use crate::thread::{ParkTicket, ThreadHandle};
+use crate::{
+    runtime::sync::AtomicU64,
+    thread::{ParkTicket, ThreadHandle},
+};
 
-static NEXT_PI_MUTEX_GENERATION: AtomicU64 = AtomicU64::new(1);
+static NEXT_PI_MUTEX_GENERATION: portable_atomic::AtomicU64 = portable_atomic::AtomicU64::new(1);
 const OWNER_HAS_WAITERS: u64 = 1 << 63;
 const OWNER_ID_MASK: u64 = !OWNER_HAS_WAITERS;
 const WAIT_STORAGE_UNINITIALIZED: u8 = 0;
@@ -336,7 +339,7 @@ impl<'lock> PiMutexCoreView<'lock> {
         }
 
         let allocated = NEXT_PI_MUTEX_GENERATION
-            .try_update(Ordering::AcqRel, Ordering::Acquire, |next| {
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |next| {
                 next.checked_add(1)
             })
             .map(PiMutexId)

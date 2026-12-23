@@ -14,7 +14,7 @@ unsafe impl Send for ActionHandler {}
 unsafe impl Sync for ActionHandler {}
 
 pub(crate) struct Action {
-    pub(crate) id: u64,
+    pub(crate) id: usize,
     pub(crate) handler: ActionHandler,
     pub(crate) scope: IrqScope,
     pub(crate) execution: IrqExecution,
@@ -32,7 +32,7 @@ unsafe impl Send for Action {}
 unsafe impl Sync for Action {}
 
 impl Action {
-    pub(crate) fn new(id: u64, request: &mut IrqRequest) -> Self {
+    pub(crate) fn new(id: usize, request: &mut IrqRequest) -> Self {
         let handler = match request
             .handler
             .take()

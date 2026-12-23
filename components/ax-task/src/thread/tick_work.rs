@@ -1,7 +1,9 @@
 //! Scheduler-tick-gated extension work executed in ordinary task context.
 
 use alloc::sync::Arc;
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::Ordering;
+
+use portable_atomic::AtomicU64;
 
 use super::ThreadId;
 
@@ -128,7 +130,7 @@ impl SchedulerTickCpuTime {
             SchedulerTickMode::System => &self.system_ns,
         };
         total
-            .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
                 Some(current.saturating_add(tick_ns))
             })
             .expect("infallible scheduler-tick CPU-time update failed");

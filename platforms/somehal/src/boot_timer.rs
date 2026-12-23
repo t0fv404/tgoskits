@@ -5,8 +5,8 @@
 
 // The counter domain stays in someboot, which owns the hardware counter.
 pub use someboot::timer::{
-    CounterStability, duration_to_ticks, elapsed, freq, scheduler_clock_stability, since_boot,
-    ticks, ticks_to_duration,
+    CounterStability, counter_ticks, duration_to_ticks, elapsed, freq, scheduler_clock_stability,
+    since_boot, ticks, ticks_to_duration,
 };
 use someboot::{SystimerArch, arch::Arch};
 

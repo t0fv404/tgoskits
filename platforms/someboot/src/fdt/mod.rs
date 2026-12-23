@@ -67,6 +67,16 @@ pub(crate) fn fdt_base() -> Option<fdt_raw::Fdt<'static>> {
     Some(fdt)
 }
 
+#[cfg(any(target_arch = "riscv32", target_arch = "riscv64"))]
+pub(crate) fn timebase_frequency() -> Option<usize> {
+    fdt_base()?
+        .find_by_path("/cpus")?
+        .find_property("timebase-frequency")?
+        .as_u32()
+        .map(|frequency| frequency as usize)
+        .filter(|&frequency| frequency != 0)
+}
+
 pub(crate) fn boot_entropy() -> Option<[u8; 32]> {
     boot_entropy_from_fdt(fdt_base()?)
 }

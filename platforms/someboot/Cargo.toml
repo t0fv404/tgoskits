@@ -98,6 +98,10 @@ uefi-raw.workspace = true
 x86 = "0.52"
 
 [target.'cfg(all(target_arch = "riscv32", target_os = "none"))'.dependencies]
+ax-cpu = { workspace = true, features = ["riscv32-boot"] }
+page-table-generic.workspace = true
+somehal-macros.workspace = true
+anyhow.workspace = true
 ax-memory-addr.workspace = true
 fdt-raw.workspace = true
 heapless = "0.9"

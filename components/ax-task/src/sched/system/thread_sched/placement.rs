@@ -1,7 +1,7 @@
 //! Linux-style `task_cpu`, `on_rq`, and `on_cpu` publication.
 
 use alloc::sync::Arc;
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::{
     runtime::task_runtime,
@@ -10,13 +10,13 @@ use crate::{
 
 const ON_RQ_BITS: u32 = 2;
 const CPU_BITS: u32 = 30;
-const ON_RQ_MASK: u64 = (1 << ON_RQ_BITS) - 1;
-const CPU_MASK: u64 = (1 << CPU_BITS) - 1;
+const ON_RQ_MASK: usize = (1 << ON_RQ_BITS) - 1;
+const CPU_MASK: usize = (1 << CPU_BITS) - 1;
 const TASK_CPU_SHIFT: u32 = ON_RQ_BITS;
 
-const ON_RQ_NONE: u64 = 0;
-const ON_RQ_QUEUED: u64 = 1;
-const ON_RQ_MIGRATING: u64 = 2;
+const ON_RQ_NONE: usize = 0;
+const ON_RQ_QUEUED: usize = 1;
+const ON_RQ_MIGRATING: usize = 2;
 
 /// Linux-compatible runqueue ownership state.
 ///
@@ -47,9 +47,9 @@ struct PlacementSnapshot {
 /// `on_cpu` is not a transaction version for those other facts.
 #[derive(Debug)]
 pub(in crate::sched::system) struct SchedulerPlacement {
-    state: AtomicU64,
-    on_cpu: AtomicU64,
-    requested_cpu: AtomicU64,
+    state: AtomicUsize,
+    on_cpu: AtomicUsize,
+    requested_cpu: AtomicUsize,
 }
 
 impl SchedulerPlacement {
@@ -60,12 +60,12 @@ impl SchedulerPlacement {
     /// whose lock serializes its scheduler state.
     pub(super) const fn new(task_cpu: CpuId) -> Self {
         Self {
-            state: AtomicU64::new(encode(PlacementSnapshot {
+            state: AtomicUsize::new(encode(PlacementSnapshot {
                 task_cpu: Some(task_cpu),
                 on_rq: TaskOnRunQueue::None,
             })),
-            on_cpu: AtomicU64::new(0),
-            requested_cpu: AtomicU64::new(0),
+            on_cpu: AtomicUsize::new(0),
+            requested_cpu: AtomicUsize::new(0),
         }
     }
 
@@ -442,14 +442,14 @@ impl ThreadAffinityState {
     }
 }
 
-const fn encode_cpu(cpu: Option<CpuId>) -> u64 {
+const fn encode_cpu(cpu: Option<CpuId>) -> usize {
     match cpu {
-        Some(cpu) => cpu.as_u32() as u64 + 1,
+        Some(cpu) => cpu.as_u32() as usize + 1,
         None => 0,
     }
 }
 
-const fn decode_cpu(encoded: u64) -> Option<CpuId> {
+const fn decode_cpu(encoded: usize) -> Option<CpuId> {
     if encoded == 0 {
         None
     } else {
@@ -457,7 +457,7 @@ const fn decode_cpu(encoded: u64) -> Option<CpuId> {
     }
 }
 
-const fn encode(state: PlacementSnapshot) -> u64 {
+const fn encode(state: PlacementSnapshot) -> usize {
     let on_rq = match state.on_rq {
         TaskOnRunQueue::None => ON_RQ_NONE,
         TaskOnRunQueue::Queued => ON_RQ_QUEUED,
@@ -466,12 +466,12 @@ const fn encode(state: PlacementSnapshot) -> u64 {
     on_rq | ((encode_cpu(state.task_cpu) & CPU_MASK) << TASK_CPU_SHIFT)
 }
 
-fn decode(encoded: u64) -> PlacementSnapshot {
+fn decode(encoded: usize) -> PlacementSnapshot {
     let on_rq = match encoded & ON_RQ_MASK {
         ON_RQ_NONE => TaskOnRunQueue::None,
         ON_RQ_QUEUED => TaskOnRunQueue::Queued,
         ON_RQ_MIGRATING => TaskOnRunQueue::Migrating,
-        _ => task_runtime::fatal_invariant(0x504c_00fe, encoded as usize),
+        _ => task_runtime::fatal_invariant(0x504c_00fe, encoded),
     };
     PlacementSnapshot {
         task_cpu: decode_cpu((encoded >> TASK_CPU_SHIFT) & CPU_MASK),

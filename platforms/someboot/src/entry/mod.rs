@@ -29,9 +29,9 @@ enum ConsoleSource {
 /// all typed CPU-local data and transferring the boot console, with local
 /// IRQs masked and before starting SMP.
 #[doc(hidden)]
-#[cfg(not(riscv32_flat))]
 pub unsafe fn initialize_primary_runtime() {
-    // SAFETY: the caller owns the boot metadata and initialized the typed areas.
+    // SAFETY: the platform constructed the typed CPU-local areas and owns their
+    // one-shot publication before any current-area register is installed.
     unsafe { crate::smp::publish_percpu_layout() };
 }
 

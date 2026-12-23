@@ -16,3 +16,6 @@ pub(super) unsafe fn init() -> Result<(), EarlyUartInitError> {
     // SAFETY: QEMU virt supplies this NS16550 window to the single boot hart.
     unsafe { console::activate_mmio(uart) }
 }
+
+pub struct Console;
+impl crate::console::ArchConsoleOps for Console {}

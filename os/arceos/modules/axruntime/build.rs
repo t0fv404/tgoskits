@@ -69,6 +69,11 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let linker_path = out_dir.join(linker_script_name);
 
     fs::write(&linker_path, &ld_content)?;
+    // Fixed-address boot images already include the platform script.
+    fs::write(
+        out_dir.join("runtime-sections.x"),
+        ld_content.replace("INCLUDE \"axplat.x\"", "AX_LINKER_LOAD_OFFSET = 0;"),
+    )?;
     fs::write(out_dir.join(BUILD_INFO_NAME), build_info_source(config)?)?;
     println!("cargo:rustc-link-search={}", out_dir.display());
 

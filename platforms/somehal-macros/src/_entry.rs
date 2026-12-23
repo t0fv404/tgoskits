@@ -41,10 +41,16 @@ pub fn entry(args: TokenStream, input: TokenStream, name: &str) -> TokenStream {
         &f.sig.output,
         ReturnType::Type(_, ty) if matches!(ty.as_ref(), Type::Never(_))
     );
-    if !valid_entry_signature(&f) || !returns_never {
+    let valid_abi = f
+        .sig
+        .abi
+        .as_ref()
+        .is_none_or(|abi| abi.name.as_ref().is_none_or(|name| name.value() == "C"));
+    if !valid_entry_signature(&f) || !valid_abi || !returns_never {
         return parse::Error::new(
             f.span(),
-            "`#[entry]` function must have signature `[unsafe] fn() -> !`",
+            "`#[entry]` function must have signature `[unsafe] fn() -> !` or `[unsafe] extern \
+             \"C\" fn() -> !`",
         )
         .to_compile_error()
         .into();
@@ -109,7 +115,7 @@ pub fn entry_secondary(_args: TokenStream, input: TokenStream, is_someboot: bool
             _ => false,
         },
     };
-    if !valid_entry_signature(&f) || !valid_return {
+    if !valid_entry_signature(&f) || f.sig.abi.is_some() || !valid_return {
         return parse::Error::new(
             f.span(),
             "`#[secondary_entry]` function must take no parameters and return `()` or `!`",
@@ -147,7 +153,6 @@ fn valid_entry_signature(entry: &ItemFn) -> bool {
     entry.vis == Visibility::Inherited
         && signature.constness.is_none()
         && signature.asyncness.is_none()
-        && signature.abi.is_none()
         && signature.generics.params.is_empty()
         && signature.generics.where_clause.is_none()
         && signature.variadic.is_none()

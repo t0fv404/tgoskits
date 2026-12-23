@@ -122,6 +122,12 @@ pub fn ticks() -> usize {
     crate::arch::Arch::systimer_tick()
 }
 
+/// Reads the complete hardware counter, including on 32-bit platforms.
+#[inline]
+pub fn counter_ticks() -> u64 {
+    crate::arch::Arch::systimer_counter()
+}
+
 /// Reports whether scheduler users may sample the raw counter on any CPU.
 #[inline]
 #[cfg(not(target_arch = "x86_64"))]

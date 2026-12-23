@@ -6,6 +6,7 @@ use core::error::Error;
 
 use fdt_raw::FdtError;
 
+#[cfg(feature = "acpi")]
 pub mod acpi;
 pub mod fdt;
 pub mod pci;

@@ -44,7 +44,7 @@ irq-framework = { workspace = true }
 page-table-generic = {workspace = true}
 rdif-intc.workspace = true
 rdif-msi.workspace = true
-rdrive = {workspace = true}
+rdrive = { workspace = true, default-features = false }
 someboot = {workspace = true}
 somehal-macros = {workspace = true}
 tock-registers.workspace = true
@@ -58,9 +58,11 @@ mmio-api = {workspace = true}
 aarch64-cpu = "11"
 arm-gic-driver = {workspace = true, features = ["rdif"]}
 
-[target.'cfg(target_arch = "riscv64")'.dependencies]
+[target.'cfg(any(target_arch = "riscv32", target_arch = "riscv64"))'.dependencies]
 ax-riscv-plic = { workspace = true }
 riscv.workspace = true
+
+[target.'cfg(target_arch = "riscv64")'.dependencies]
 sbi-rt = { workspace = true, features = ["legacy"] }
 
 [target.'cfg(target_arch = "loongarch64")'.dependencies]
@@ -77,3 +79,6 @@ x86-apic-driver = { workspace = true, features = ["rdif"] }
 [dev-dependencies]
 ax-crate-interface.workspace = true
 ax-sync = { path = "../../os/arceos/modules/axsync", features = ["host-test"] }
+
+[target.'cfg(not(target_arch = "riscv32"))'.dependencies]
+rdrive = { workspace = true, features = ["acpi"] }

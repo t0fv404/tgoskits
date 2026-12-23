@@ -1,6 +1,8 @@
 //! Task-local PI metadata and scheduler-owned per-lock waiter handles.
 
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::Ordering;
+
+use portable_atomic::AtomicU64;
 
 use crate::{
     runtime::{
@@ -163,7 +165,7 @@ impl PiWaitState {
         self.top_generation.store(0, Ordering::Relaxed);
         self.granted_generation.store(0, Ordering::Relaxed);
         self.generation
-            .try_update(Ordering::AcqRel, Ordering::Acquire, |generation| {
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |generation| {
                 generation.checked_add(1)
             })
             .map(|generation| generation + 1)

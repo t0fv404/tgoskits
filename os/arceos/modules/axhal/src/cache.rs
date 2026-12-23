@@ -1,9 +1,10 @@
 //! Cache, TLB, and modified-text synchronization helpers.
 
-use core::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 
 use ax_cpu::cache::flush_icache_all;
 pub use ax_memory_addr::VirtAddr;
+use portable_atomic::AtomicU64;
 
 static KERNEL_TLB_GENERATION: AtomicU64 = AtomicU64::new(0);
 static KERNEL_TLB_READY_CPUS: AtomicUsize = AtomicUsize::new(0);
@@ -32,7 +33,7 @@ pub enum TlbShootdownError {
 
 fn advance_kernel_tlb_generation() -> Result<u64, TlbShootdownError> {
     KERNEL_TLB_GENERATION
-        .try_update(Ordering::AcqRel, Ordering::Acquire, |generation| {
+        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |generation| {
             generation.checked_add(1)
         })
         .map(|previous| previous + 1)

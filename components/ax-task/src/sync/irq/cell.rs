@@ -15,8 +15,10 @@ use alloc::sync::Arc;
 use core::{
     hint::spin_loop,
     ptr,
-    sync::atomic::{AtomicPtr, AtomicU64, Ordering},
+    sync::atomic::{AtomicPtr, Ordering},
 };
+
+use portable_atomic::AtomicU64;
 
 use crate::thread::ThreadWakeHandle;
 

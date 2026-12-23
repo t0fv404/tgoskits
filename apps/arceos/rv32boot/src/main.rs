@@ -10,33 +10,45 @@ use someboot::mem::{MemoryDescriptor, MemoryType, memory_map};
 #[used]
 static mut BSS_PROBE: u32 = 0;
 
-// A fixture-only template: no cpu-local runtime is linked at this checkpoint.
-#[used]
-#[unsafe(no_mangle)]
-#[unsafe(link_section = ".percpu.template.header")]
-static __CPU_LOCAL_AREA_PREFIX: [u8; 64] = [0; 64];
-
-#[used]
-#[unsafe(no_mangle)]
-#[unsafe(link_section = ".percpu.template.end")]
-static __CPU_LOCAL_TEMPLATE_END: u8 = 0;
-
 unsafe extern "C" {
     static __kernel_code_end: u8;
     fn _head();
 }
 
-// Stand in for the dynamic platform until its RV32 runtime backend is available.
+/// Exercises typed CPU-local construction before the full runtime is linked.
+///
+/// # Safety
+/// Enter once on the final boot stack with machine interrupts masked.
 #[unsafe(no_mangle)]
-extern "C" fn __someboot_main() -> ! {
-    let cpu_idx = someboot::smp::early_current_cpu_idx();
-    let fdt = someboot::fdt_addr_phys().unwrap_or(0);
-    ax_plat::call_main(cpu_idx, fdt)
+unsafe extern "C" fn __someboot_main() -> ! {
+    use core::{num::NonZeroU32, ptr::NonNull};
+
+    let reserved = someboot::smp::reserved_percpu_layout().expect("missing CPU-area reservation");
+    let region = ax_percpu::PerCpuRegion::new(
+        NonNull::new(reserved.runtime_base as *mut u8).expect("missing CPU-area address"),
+        reserved.area_stride,
+        NonZeroU32::new(reserved.area_count).expect("missing primary CPU"),
+    );
+    // SAFETY: the single boot hart exclusively owns the permanent reservation.
+    let layout =
+        unsafe { ax_percpu::initialize_layout(region) }.expect("CPU-area initialization failed");
+    let index = ax_percpu::CpuIndex::try_from(0).expect("invalid primary CPU index");
+    let area = layout.area(index).expect("missing primary CPU area");
+    // SAFETY: typed initialization finished before this offline CPU binds it.
+    unsafe {
+        someboot::initialize_primary_runtime();
+        cpu_local::install_cpu_area(area.cpu_area().expect("invalid CPU area"))
+            .expect("CPU-area binding failed");
+    }
+    ax_plat::call_main(
+        someboot::smp::early_current_cpu_idx(),
+        someboot::fdt_addr_phys().unwrap_or(0),
+    )
 }
 
 #[ax_plat::main]
 fn app_main(cpu_idx: usize, fdt: usize) -> ! {
-    match check_entry(cpu_idx, fdt, memory_map()) {
+    match check_entry(cpu_idx, fdt, memory_map()).and_then(|()| check_cpu_local_binding(cpu_idx)) {
         Ok(()) => someboot::println!("RV32_ENTRY_OK"),
         Err(reason) => someboot::println!("RV32_ENTRY_FAILED: {reason}"),
     }
@@ -126,6 +138,15 @@ fn check_saved_fdt(
     // SAFETY: the validated header and the full blob are covered by the same
     // boot RAM reservation, and the copy stays immutable during this check.
     let fdt = unsafe { Fdt::from_ptr(ptr) }.map_err(|_| "invalid DTB copy")?;
+    let frequency = fdt
+        .find_by_path("/cpus")
+        .and_then(|cpus| cpus.find_property("timebase-frequency"))
+        .and_then(|property| property.as_u32())
+        .filter(|&frequency| frequency != 0)
+        .ok_or("missing timebase frequency")?;
+    if someboot::riscv32::timebase_frequency() != frequency as usize {
+        return Err("timebase frequency differs from FDT");
+    }
     if let Some(args) = fdt.chosen().and_then(|chosen| chosen.bootargs())
         && !args.is_empty()
         && someboot::cmdline() != Some(args)
@@ -153,6 +174,25 @@ fn check_saved_fdt(
         return Err("boot hart is absent from FDT");
     }
     Ok(())
+}
+
+fn check_cpu_local_binding(cpu_idx: usize) -> Result<(), &'static str> {
+    let expected_index = ax_percpu::CpuIndex::try_from(cpu_idx).map_err(|_| "invalid CPU index")?;
+    // SAFETY: this single-hart boot fixture cannot migrate or take local IRQs.
+    unsafe {
+        cpu_local::with_cpu_pin(|pin| {
+            let area = pin.area();
+            if area.cpu_index() != expected_index {
+                return Err("CPU-local pin selected the wrong logical CPU");
+            }
+            let runtime_cpu = ax_percpu::current_cpu_index(pin);
+            if runtime_cpu != expected_index {
+                return Err("ax-percpu reports the wrong current CPU");
+            }
+            Ok(())
+        })
+    }
+    .map_err(|_| "CPU-local area is not installed")?
 }
 
 fn check_memory_map(map: &[MemoryDescriptor]) -> Result<(), &'static str> {
@@ -196,3 +236,21 @@ fn halt() -> ! {
         unsafe { asm!("wfi", options(nomem, nostack)) };
     }
 }
+
+// The entry fixture runs before heap initialization and must not allocate.
+struct BootAllocator;
+
+// SAFETY: allocation always fails, so this allocator never creates aliases or
+// transfers ownership of storage. No successful allocation can be deallocated.
+unsafe impl core::alloc::GlobalAlloc for BootAllocator {
+    unsafe fn alloc(&self, _layout: core::alloc::Layout) -> *mut u8 {
+        core::ptr::null_mut()
+    }
+
+    unsafe fn dealloc(&self, _pointer: *mut u8, _layout: core::alloc::Layout) {
+        unreachable!("the entry fixture cannot own a heap allocation");
+    }
+}
+
+#[global_allocator]
+static BOOT_ALLOCATOR: BootAllocator = BootAllocator;

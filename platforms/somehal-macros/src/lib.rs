@@ -12,7 +12,8 @@ mod _entry;
 /// The specified function will be called by the reset handler *after* RAM has been initialized.
 /// If present, the FPU will also be enabled before the function is called.
 ///
-/// The annotated function may be either `fn() -> !` or `unsafe fn() -> !`.
+/// The annotated function takes no arguments and returns `!`. It may be
+/// `unsafe` and may explicitly specify `extern "C"`.
 ///
 /// Pass the identifier of a type that implements `somehal::KernelOp`.
 /// Before running the function body, the macro initializes the per-CPU

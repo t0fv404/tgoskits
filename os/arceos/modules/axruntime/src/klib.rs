@@ -153,8 +153,12 @@ impl_trait! {
             }
             #[cfg(not(feature = "paging"))]
             {
-                let _ = (addr, size);
-                Err(KlibError::Unsupported)
+                match ax_hal::mem::prepare_iomap(addr, size, ax_hal::mem::IomapAttrs::DEVICE)
+                    .map_err(|_| KlibError::InvalidInput)?
+                {
+                    ax_hal::mem::IomapDecision::Mapped(mapped) => Ok(mapped),
+                    ax_hal::mem::IomapDecision::UseGeneric(_) => Err(KlibError::Unsupported),
+                }
             }
         }
 

@@ -332,7 +332,9 @@ dependencies = [
 name = "arceos-bare-hello"
 version = "0.1.0"
 dependencies = [
+ "ax-alloc",
  "ax-api",
+ "ax-plat",
  "ax-runtime",
 ]
 
@@ -459,7 +461,10 @@ dependencies = [
 name = "arceos-rv32boot"
 version = "0.1.0"
 dependencies = [
+ "ax-cpu",
+ "ax-percpu",
  "ax-plat",
+ "cpu-local",
  "fdt-raw",
  "someboot",
 ]
@@ -1122,6 +1127,7 @@ dependencies = [
  "heapless",
  "log",
  "page-table-generic",
+ "portable-atomic",
  "quote",
  "rdrive",
  "thiserror 2.0.21",
@@ -1292,6 +1298,7 @@ dependencies = [
  "bitflags 2.13.2",
  "const-str",
  "irq-framework",
+ "portable-atomic",
  "rdif-intc",
  "rdrive",
  "thiserror 2.0.21",
@@ -1373,6 +1380,7 @@ dependencies = [
  "dma-api",
  "indoc",
  "irq-framework",
+ "portable-atomic",
  "quote",
  "rd-net",
  "rdif-block",
@@ -1415,6 +1423,7 @@ version = "0.6.0"
 dependencies = [
  "ax-crate-interface",
  "lock_api",
+ "portable-atomic",
 ]
 
 [[package]]
@@ -1426,6 +1435,7 @@ dependencies = [
  "cfg-if",
  "lock_api",
  "loom",
+ "portable-atomic",
  "sbi-rt",
  "thiserror 2.0.21",
  "trait-ffi",
@@ -1661,6 +1671,7 @@ dependencies = [
  "cpu-local",
  "heapless",
  "log",
+ "portable-atomic",
  "rdrive",
  "someboot",
  "somehal",
@@ -6958,6 +6969,7 @@ dependencies = [
  "mmio-api",
  "paste",
  "pcie",
+ "portable-atomic",
  "rdif-base",
  "rdif-clk",
  "rdif-iommu",

@@ -1,29 +1,26 @@
 use alloc::format;
 
 use log::info;
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(feature = "acpi", target_arch = "x86_64"))]
 use rdrive::probe::acpi::AcpiResourceAddress;
-use rdrive::{
-    probe::{
-        OnProbeError,
-        acpi::{AcpiId, AcpiInfo, ProbeAcpi},
-    },
-    register::ProbeFdt,
-};
+#[cfg(feature = "acpi")]
+use rdrive::probe::acpi::{AcpiId, AcpiInfo, ProbeAcpi};
+use rdrive::{probe::OnProbeError, register::ProbeFdt};
 use some_serial::ns16550 as serial_ns16550;
 
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(feature = "acpi", target_arch = "x86_64"))]
 use super::BindingIrq;
-use super::{
-    PlatformSerialDevice, ProbedUart, acpi_serial_device_info, erase_uart, prop_u32,
-    serial_device_info,
-};
+#[cfg(feature = "acpi")]
+use super::acpi_serial_device_info;
+use super::{PlatformSerialDevice, ProbedUart, erase_uart, prop_u32, serial_device_info};
 
+#[cfg(feature = "acpi")]
 const ACPI_NS16550_CLOCK: u32 = 1_843_200;
+#[cfg(feature = "acpi")]
 const ACPI_NS16550_REG_WIDTH: usize = 1;
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(feature = "acpi", target_arch = "x86_64"))]
 const LEGACY_COM1_PORT: u16 = 0x3f8;
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(feature = "acpi", target_arch = "x86_64"))]
 const LEGACY_COM1_ISA_IRQ: u8 = 4;
 
 model_register!(
@@ -35,6 +32,7 @@ model_register!(
             compatibles: &["snps,dw-apb-uart", "ns16550a", "ns16550"],
             on_probe: probe
         },
+        #[cfg(feature = "acpi")]
         ProbeKind::Acpi {
             ids: &[
                 AcpiId {
@@ -48,7 +46,7 @@ model_register!(
             ],
             on_probe: probe_acpi
         },
-        #[cfg(target_arch = "x86_64")]
+        #[cfg(all(feature = "acpi", target_arch = "x86_64"))]
         ProbeKind::Acpi {
             ids: &[],
             on_probe: probe_legacy_com1
@@ -56,7 +54,7 @@ model_register!(
     ],
 );
 
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(feature = "acpi", target_arch = "x86_64"))]
 fn probe_legacy_com1(probe: ProbeAcpi<'_>) -> Result<(), OnProbeError> {
     let route = probe
         .info()
@@ -143,11 +141,13 @@ fn probe(probe: ProbeFdt<'_>) -> Result<(), OnProbeError> {
     Ok(())
 }
 
+#[cfg(feature = "acpi")]
 struct AcpiSerialResource {
     serial: ProbedUart,
     paddr: usize,
 }
 
+#[cfg(feature = "acpi")]
 fn probe_acpi(probe: ProbeAcpi<'_>) -> Result<(), OnProbeError> {
     let info = probe.info();
 
@@ -174,7 +174,7 @@ fn probe_acpi(probe: ProbeAcpi<'_>) -> Result<(), OnProbeError> {
     Ok(())
 }
 
-#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(all(feature = "acpi", any(target_arch = "x86", target_arch = "x86_64")))]
 fn acpi_io_serial(info: &AcpiInfo<'_>) -> Result<Option<AcpiSerialResource>, OnProbeError> {
     let Some(range) = info.io_ranges().first() else {
         return Ok(None);
@@ -193,11 +193,15 @@ fn acpi_io_serial(info: &AcpiInfo<'_>) -> Result<Option<AcpiSerialResource>, OnP
     }))
 }
 
-#[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+#[cfg(all(
+    feature = "acpi",
+    not(any(target_arch = "x86", target_arch = "x86_64"))
+))]
 fn acpi_io_serial(_info: &AcpiInfo<'_>) -> Result<Option<AcpiSerialResource>, OnProbeError> {
     Ok(None)
 }
 
+#[cfg(feature = "acpi")]
 fn acpi_mmio_serial(info: &AcpiInfo<'_>) -> Result<AcpiSerialResource, OnProbeError> {
     let range = info.memory_ranges().first().ok_or_else(|| {
         OnProbeError::other(format!(

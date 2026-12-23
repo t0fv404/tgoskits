@@ -85,6 +85,7 @@ impl MemIf for MemIfImpl {
             target_arch = "aarch64",
             target_arch = "loongarch64",
             target_arch = "riscv64",
+            target_arch = "riscv32",
             target_arch = "x86_64"
         ))]
         {
@@ -95,6 +96,7 @@ impl MemIf for MemIfImpl {
             target_arch = "aarch64",
             target_arch = "loongarch64",
             target_arch = "riscv64",
+            target_arch = "riscv32",
             target_arch = "x86_64"
         )))]
         {

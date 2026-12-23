@@ -56,6 +56,7 @@ use crate::BindingIrq;
 #[cfg(virtio_dev)]
 use crate::virtio::VirtIoHalImpl;
 
+#[cfg(feature = "acpi")]
 mod acpi;
 mod fdt;
 #[cfg(feature = "arm-smmu-v3")]
@@ -67,6 +68,7 @@ pub mod msi;
 mod smmu;
 #[cfg(feature = "arm-smmu-v3")]
 mod testdev;
+#[cfg(feature = "acpi")]
 pub(crate) use acpi::acpi_irq_for_endpoint;
 pub(crate) use fdt::fdt_irq_for_endpoint;
 #[cfg(feature = "iommu-dma-test")]
@@ -364,6 +366,7 @@ pub const DEVICE_NAME: &str = "pci-ecam";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum DynamicPciIrqSource {
+    #[cfg(any(test, feature = "acpi"))]
     Acpi,
     Fdt,
 }
@@ -483,6 +486,7 @@ pub fn resolve_intx_binding(info: PciInfo) -> Result<Option<BindingIrq>, OnProbe
     resolve_intx_binding_with_resolvers(
         info,
         dynamic_pci_irq_source(),
+        #[cfg(feature = "acpi")]
         crate::pci::acpi_irq_for_endpoint,
         crate::pci::fdt_irq_for_endpoint,
         native_legacy_binding_for_endpoint,
@@ -603,13 +607,19 @@ fn resolve_intx_irq_with_resolvers(
 fn resolve_intx_binding_with_resolvers(
     info: PciInfo,
     dynamic_source: Option<DynamicPciIrqSource>,
-    acpi_irq: impl FnOnce(PciInfo) -> Result<Option<BindingIrq>, OnProbeError>,
+    #[cfg(any(test, feature = "acpi"))] acpi_irq: impl FnOnce(
+        PciInfo,
+    ) -> Result<
+        Option<BindingIrq>,
+        OnProbeError,
+    >,
     fdt_irq: impl FnOnce(PciInfo) -> Result<Option<BindingIrq>, OnProbeError>,
     native_legacy_irq: impl FnOnce(PciInfo) -> Option<BindingIrq>,
     legacy_irq: impl FnOnce(PciInfo) -> Option<usize>,
     interrupt_line: impl FnOnce(u8) -> Option<usize>,
 ) -> Result<Option<BindingIrq>, OnProbeError> {
     match dynamic_source {
+        #[cfg(any(test, feature = "acpi"))]
         Some(DynamicPciIrqSource::Acpi) => {
             if info.intx_route.is_none() {
                 return Ok(None);
@@ -648,16 +658,21 @@ fn legacy_binding(raw: usize) -> Result<BindingIrq, OnProbeError> {
 }
 
 fn dynamic_pci_irq_source() -> Option<DynamicPciIrqSource> {
-    select_dynamic_pci_irq_source(
-        rdrive::probe::acpi::with_acpi(|_| ()).is_some(),
-        rdrive::with_fdt(|_| ()).is_some(),
-    )
+    #[cfg(feature = "acpi")]
+    let has_acpi = rdrive::probe::acpi::with_acpi(|_| ()).is_some();
+    #[cfg(not(feature = "acpi"))]
+    let has_acpi = false;
+    select_dynamic_pci_irq_source(has_acpi, rdrive::with_fdt(|_| ()).is_some())
 }
 
 fn select_dynamic_pci_irq_source(has_acpi: bool, has_fdt: bool) -> Option<DynamicPciIrqSource> {
+    #[cfg(not(any(test, feature = "acpi")))]
+    let _ = has_acpi;
+    #[cfg(any(test, feature = "acpi"))]
     if has_acpi {
-        Some(DynamicPciIrqSource::Acpi)
-    } else if has_fdt {
+        return Some(DynamicPciIrqSource::Acpi);
+    }
+    if has_fdt {
         Some(DynamicPciIrqSource::Fdt)
     } else {
         None

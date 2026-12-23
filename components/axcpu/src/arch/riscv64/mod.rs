@@ -2,7 +2,8 @@
 mod macros;
 
 pub(crate) mod context;
-mod local_state;
+#[path = "../riscv/local_state.rs"]
+pub(crate) mod local_state;
 pub(crate) mod trap;
 
 pub mod asm;
